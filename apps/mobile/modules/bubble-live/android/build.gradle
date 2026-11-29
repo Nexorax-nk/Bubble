@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.bubble.live'
+version = '1.0.0'
+
+android {
+  namespace 'app.bubble.live'
+}
+
+dependencies {
+  implementation platform('com.google.firebase:firebase-bom:35.2.0')
+  implementation 'com.google.firebase:firebase-ai'
+  implementation 'com.google.firebase:firebase-appcheck'
+  debugImplementation 'com.google.firebase:firebase-appcheck-debug'
+  releaseImplementation 'com.google.firebase:firebase-appcheck-playintegrity'
+}
