@@ -27,3 +27,7 @@ Thumbs.db
 # Scratch and temporary files
 scratch*
 *.tmp
+
+!apps/mobile/modules/bubble-live/android/
+apps/mobile/modules/bubble-live/android/build/
+google-services.json
