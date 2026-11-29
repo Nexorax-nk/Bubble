@@ -1,12 +1,15 @@
+import { LIVE_LANGUAGES, liveLanguage } from './liveLanguages';
+import { useLiveInterpreter } from './useLiveInterpreter';
+
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated, BackHandler, Easing, Image, Modal, Platform, Pressable,
+  AccessibilityInfo, Animated, FlatList, AppState, BackHandler, Easing, Image, Modal, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient as SvgGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { POPULAR_LANGUAGES } from './ProfileSetup';
 
 
@@ -14,117 +17,6 @@ import { POPULAR_LANGUAGES } from './ProfileSetup';
 const ink = '#112d33';
 const teal = '#008b80';
 const muted = '#65868c';
-
-// Bilingual travel phrase dictionary for instant live voice translation
-const CONVERSATION_DATA = {
-  en: {
-    greeting: 'Hello, good morning! How are you?',
-    directions: 'Excuse me, where is the nearest subway station?',
-    shopping: 'How much does this cost? Can I pay by card?',
-    food: 'Could I please see the menu? What do you recommend?',
-    help: 'Could you please help me? I am a little lost.',
-    thanks: 'Thank you very much for your kind help!',
-    reply_dir: 'Go straight down this street, then turn right at the corner.',
-    reply_shop: 'That is 1,500 yen. Credit cards and mobile pay are accepted.',
-    reply_food: 'Here is our menu. The chef special ramen is very popular!',
-  },
-  ja: {
-    greeting: 'こんにちは、おはようございます！お元気ですか？',
-    directions: 'すみません、一番近い地下鉄の駅はどこですか？',
-    shopping: 'これはいくらですか？カードで支払えますか？',
-    food: 'メニューを見せていただけますか？おすすめは何ですか？',
-    help: 'すみません、少し道に迷ってしまったので助けていただけますか？',
-    thanks: 'ご親切にどうもありがとうございました！',
-    reply_dir: 'この道をまっすぐ進んで、角を右に曲がってください。',
-    reply_shop: 'それは1,500円です。クレジットカードとスマホ決済が使えます。',
-    reply_food: 'こちらがメニューです。シェフ特製ラーメンが一番人気ですよ！',
-  },
-  es: {
-    greeting: '¡Hola, buenos días! ¿Cómo estás?',
-    directions: 'Disculpe, ¿dónde está la estación de metro más cercana?',
-    shopping: '¿Cuánto cuesta esto? ¿Puedo pagar con tarjeta?',
-    food: '¿Me puede traer el menú, por favor? ¿Qué me recomienda?',
-    help: '¿Me podría ayudar, por favor? Estoy un poco perdido.',
-    thanks: '¡Muchas gracias por su amable ayuda!',
-    reply_dir: 'Siga todo recto por esta calle y luego gire a la derecha en la esquina.',
-    reply_shop: 'Son 1.500 yenes. Aceptamos tarjeta de crédito y pago móvil.',
-    reply_food: 'Aquí tiene el menú. ¡El ramen especial del chef es el más popular!',
-  },
-  hi: {
-    greeting: 'नमस्ते, शुभ प्रभात! आप कैसे हैं?',
-    directions: 'माफ़ कीजिए, सबसे नज़दीकी मेट्रो स्टेशन कहाँ है?',
-    shopping: 'यह कितने का है? क्या मैं कार्ड से भुगतान कर सकता हूँ?',
-    food: 'क्या मुझे मेनू मिल सकता है? आप क्या सुझाव देंगे?',
-    help: 'क्या आप मेरी मदद कर सकते हैं? मैं रास्ता भूल गया हूँ।',
-    thanks: 'आपकी सहायता के लिए बहुत-बहुत धन्यवाद!',
-    reply_dir: 'इस सड़क पर सीधे जाइए, फिर कोने से दाएं मुड़िए।',
-    reply_shop: 'यह 1,500 येन है। क्रेडिट कार्ड और मोबाइल पे स्वीकार किए जाते हैं।',
-    reply_food: 'यह रहा हमारा मेनू। शेफ स्पेशल रेमन सबसे लोकप्रिय है!',
-  },
-  fr: {
-    greeting: 'Bonjour, bonne journée ! Comment allez-vous ?',
-    directions: 'Excusez-moi, où se trouve la station de métro la plus proche ?',
-    shopping: 'Combien cela coûte-t-il ? Puis-je payer par carte ?',
-    food: 'Puis-je avoir le menu, s’il vous plaît ? Que recommandez-vous ?',
-    help: 'Pourriez-vous m’aider, s’il vous plaît ? Je suis un peu perdu.',
-    thanks: 'Merci beaucoup pour votre aide précieuse !',
-    reply_dir: 'Allez tout droit dans cette rue, puis tournez à droite au coin.',
-    reply_shop: 'Cela fait 1 500 yens. Cartes de crédit et paiement mobile acceptés.',
-    reply_food: 'Voici notre menu. Les ramen spéciaux du chef sont très populaires !',
-  },
-  de: {
-    greeting: 'Hallo, guten Morgen! Wie geht es Ihnen?',
-    directions: 'Entschuldigung, wo ist die nächste U-Bahn-Station?',
-    shopping: 'Wie viel kostet das? Kann ich mit Karte bezahlen?',
-    food: 'Könnte ich bitte die Speisekarte sehen? Was empfehlen Sie?',
-    help: 'Könnten Sie mir bitte helfen? Ich habe mich etwas verlaufen.',
-    thanks: 'Vielen Dank für Ihre freundliche Hilfe!',
-    reply_dir: 'Gehen Sie diese Straße geradeaus und biegen Sie an der Ecke rechts ab.',
-    reply_shop: 'Das macht 1.500 Yen. Kreditkarte und mobiles Zahlen werden akzeptiert.',
-    reply_food: 'Hier ist das Menü. Die Spezial-Ramen des Küchenchefs sind sehr beliebt!',
-  },
-  zh: {
-    greeting: '您好，早上好！最近怎么样？',
-    directions: '请问最近的地铁站在哪里？',
-    shopping: '这个多少钱？可以用信用卡支付吗？',
-    food: '可以看一下菜单吗？您有什么推荐？',
-    help: '能请您帮帮我吗？我有点迷路了。',
-    thanks: '非常感谢您的热情帮助！',
-    reply_dir: '顺着这条街一直往前走，然后在街角右转。',
-    reply_shop: '一共1500日元，支持信用卡和移动支付。',
-    reply_food: '这是我们的菜单，主厨特制拉面最受欢迎！',
-  },
-  ko: {
-    greeting: '안녕하세요, 좋은 아침입니다! 잘 지내시죠?',
-    directions: '실례지만, 가장 가까운 지하철역이 어디인가요?',
-    shopping: '이거 얼마예요? 카드로 결제할 수 있나요?',
-    food: '메뉴판 좀 볼 수 있을까요? 어떤 걸 추천하시나요?',
-    help: '죄송하지만 좀 도와주실 수 있나요? 길을 잃었어요.',
-    thanks: '친절하게 도와주셔서 정말 감사합니다!',
-    reply_dir: '이 길로 곧장 가시다가 모퉁이에서 우회전하세요.',
-    reply_shop: '1,500엔입니다. 신용카드와 모바일 결제 가능합니다.',
-    reply_food: '여기 메뉴판입니다. 셰프 스페셜 라멘이 가장 인기 있어요!',
-  },
-  it: {
-    greeting: 'Ciao, buongiorno! Come va?',
-    directions: 'Mi scusi, dov’è la stazione della metropolitana più vicina?',
-    shopping: 'Quanto costa? Posso pagare con carta?',
-    food: 'Posso vedere il menu, per favore? Cosa mi consiglia?',
-    help: 'Potrebbe aiutarmi, per favore? Mi sono perso.',
-    thanks: 'Grazie mille per il vostro gentile aiuto!',
-    reply_dir: 'Vada dritto per questa strada e poi giri a destra all’angolo.',
-    reply_shop: 'Sono 1.500 yen. Accettiamo carte di credito e pagamenti digitali.',
-    reply_food: 'Ecco il nostro menu. I ramen speciali dello chef sono i più apprezzati!',
-  },
-};
-
-function getTranslatedPair(phraseKey, srcCode, tgtCode) {
-  const srcPack = CONVERSATION_DATA[srcCode] || CONVERSATION_DATA.en;
-  const tgtPack = CONVERSATION_DATA[tgtCode] || CONVERSATION_DATA.ja;
-  const srcText = srcPack[phraseKey] || srcPack.directions || 'Hello';
-  const tgtText = tgtPack[phraseKey] || tgtPack.directions || 'こんにちは';
-  return { srcText, tgtText };
-}
 
 function SvgIcon({ name, size = 20, color = teal }) {
   const icons = {
@@ -166,7 +58,7 @@ function SvgIcon({ name, size = 20, color = teal }) {
 
 // 3D Spherical Swap Button
 function ThreeDSwapButton({ onPress, size = 38, rotation }) {
-  const pressAnim = useRef(new Animated.Value(1)).current;
+  const pressAnim = useState(() => new Animated.Value(1))[0];
 
   const handlePressIn = () => {
     Animated.spring(pressAnim, { toValue: 0.9, useNativeDriver: Platform.OS !== 'web', speed: 30 }).start();
@@ -181,6 +73,7 @@ function ThreeDSwapButton({ onPress, size = 38, rotation }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Swap conversation languages"
+      hitSlop={Math.max(0, Math.ceil((48 - size) / 2))}
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
@@ -276,87 +169,224 @@ function ThreeDSwapButton({ onPress, size = 38, rotation }) {
   );
 }
 
-// Pulsing Audio Waveform Bars (Active in both standby & listening, matching main page)
-function ConversationWaveform({ isListening, scale = 1, reverse = false }) {
-  const bars = useRef([
-    new Animated.Value(0.2),
-    new Animated.Value(0.5),
-    new Animated.Value(0.9),
-    new Animated.Value(0.6),
-    new Animated.Value(0.3),
-  ]).current;
+// Two overlapping speech bubbles mirror the two speakers in the controls below.
+const ConversationMark = React.memo(function ConversationMark() {
+  return <Svg accessible={false} width={158} height={96} viewBox="0 0 180 110">
+    <Defs>
+      <SvgGradient id="voiceGlass" x1="0%" y1="0%" x2="85%" y2="100%">
+        <Stop offset="0" stopColor="#68e2cc"/><Stop offset="0.42" stopColor="#14a596"/>
+        <Stop offset="1" stopColor="#08655f"/>
+      </SvgGradient>
+      <SvgGradient id="replyGlass" x1="0%" y1="0%" x2="75%" y2="100%">
+        <Stop offset="0" stopColor="#ffffff"/><Stop offset="1" stopColor="#ceefe8"/>
+      </SvgGradient>
+      <RadialGradient id="voiceShade">
+        <Stop offset="0" stopColor="#26796f" stopOpacity={0.20}/>
+        <Stop offset="1" stopColor="#26796f" stopOpacity={0}/>
+      </RadialGradient>
+    </Defs>
+    <Ellipse cx="92" cy="96" rx="55" ry="7" fill="url(#voiceShade)"/>
+    <G transform="rotate(8 119 51)">
+      <Path d="M106 24H132Q151 24 151 43V57Q151 71 139 74L142 85Q132 83 123 75H106Q87 75 87 57V43Q87 24 106 24Z"
+        fill="url(#replyGlass)" stroke="#a4d8ce" strokeWidth="1.4"/>
+      {[114,124,134].map(x => <Circle key={x} cx={x} cy="50" r="2.5" fill="#4b9589"/>)}
+    </G>
+    <G transform="rotate(-8 76 53)">
+      <Path d="M59 16H88Q110 16 110 39V61Q110 82 88 82H68Q57 91 42 94L46 78Q35 73 35 59V39Q35 16 59 16Z"
+        fill="url(#voiceGlass)" stroke="#1eaa9a" strokeWidth="1.4"/>
+      <Path d="M40 42Q40 22 59 21H83" stroke="#befff0" strokeWidth="2" strokeOpacity={0.75} strokeLinecap="round" fill="none"/>
+      <Rect x="67" y="31" width="14" height="25" rx="7" fill="#f2fffc"/>
+      <Path d="M70 39H74M70 43H74" stroke="#83cfc1" strokeLinecap="round" strokeWidth="1.4"/>
+      <Path d="M61 48a13 13 0 0 0 26 0M74 61v6m-6 0h12" fill="none" stroke="#f2fffc" strokeWidth="3" strokeLinecap="round"/>
+    </G>
+  </Svg>;
+});
 
-  // Traditional harmonic rolling sine wave (Google / Siri style) - active in both standby & listening
+const ConversationBackdrop = React.memo(function ConversationBackdrop() {
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={['#d4f5ec','#f8fdfb','#e2f3f4']} locations={[0,0.49,1]}
+      start={{x:0,y:0}} end={{x:0.85,y:1}} style={StyleSheet.absoluteFill} />
+    <Svg width="100%" height="100%" viewBox="0 0 360 800" preserveAspectRatio="none">
+      <Path d="M0 410 C106 358 190 480 360 337 V800 H0Z" fill="#bce8e2" opacity={0.18}/>
+      <Path d="M0 444 C123 368 232 502 360 366" fill="none" stroke="white" strokeWidth={1.2} opacity={0.8}/>
+      <Path d="M0 596 C140 450 236 571 360 449 V800 H0Z" fill="#aadbd5" opacity={0.2}/>
+    </Svg>
+  </View>;
+});
+
+const buttonArt = {
+  teal: require('./assets/conversation/hold-teal.png'),
+  pearl: require('./assets/conversation/hold-pearl.png'),
+};
+
+function GlassFace({dark, language, destination, opacity}) {
+  const inkColor = dark ? '#ffffff' : '#123f42';
+  return <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden
+    importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill,{opacity,backgroundColor:dark ? "#176c65" : "#edf6f3"}]}>
+    {dark && <LinearGradient pointerEvents="none" colors={['#22d8c5','#087e78','#00645f']}
+      locations={[0,0.46,1]} start={{x:0,y:0}} end={{x:0.88,y:1}} style={StyleSheet.absoluteFill} />}
+    <Image accessible={false} fadeDuration={0} resizeMode="stretch"
+      source={dark ? buttonArt.teal : buttonArt.pearl} style={[s.holdArtwork,{opacity:dark ? 0.16 : 0.22}]} />
+    <View style={s.holdLabels}>
+      <View style={s.holdTop}>
+        <Text style={s.holdFlag}>{language.flag}</Text>
+        <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
+          <Rect x="9" y="2" width="6" height="13" rx="3" fill={inkColor}/>
+          <Path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8" stroke={inkColor} strokeWidth="1.8" strokeLinecap="round"/>
+        </Svg>
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+        style={[s.holdLanguage,{color:inkColor}]}>{language.name}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+        style={[s.holdDirection,{color:dark ? '#d5e9e5' : '#456660'}]}>{'\u2192 '}{destination.name}</Text>
+    </View>
+  </Animated.View>;
+}
+
+function SpeakerButton({language,destination,selected,held,disabled,onPressIn,onPressOut,reduceMotion}) {
+  const [blend] = useState(() => new Animated.Value(selected ? 1 : 0));
+  const [pressure] = useState(() => new Animated.Value(0));
+  const [glow] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    const duration = isListening ? 380 : 720;
-    const staggerDelay = isListening ? 65 : 115;
+    if (reduceMotion) {
+      pressure.setValue(held ? 1 : 0);
+      glow.setValue(0);
+      return;
+    }
+    const driver = {useNativeDriver:Platform.OS !== 'web', isInteraction:false};
+    const press = held
+      ? Animated.timing(pressure,{toValue:1,duration:95,easing:Easing.out(Easing.cubic),...driver})
+      : Animated.spring(pressure,{toValue:0,stiffness:270,damping:21,mass:0.7,...driver});
+    press.start();
+    glow.setValue(0);
+    const pulse = held && Animated.loop(Animated.sequence([
+      Animated.timing(glow,{toValue:1,duration:700,easing:Easing.inOut(Easing.sin),...driver}),
+      Animated.timing(glow,{toValue:0,duration:700,easing:Easing.inOut(Easing.sin),...driver}),
+    ]));
+    if (pulse) pulse.start();
+    return () => {press.stop(); if (pulse) pulse.stop();};
+  },[held,reduceMotion,pressure,glow]);
+  const {fontScale} = useWindowDimensions();
+  useEffect(() => {
+    if (reduceMotion) {blend.setValue(selected ? 1 : 0); return;}
+    const animation = Animated.timing(blend,{toValue:selected ? 1 : 0,duration:300,
+      easing:Easing.out(Easing.cubic),useNativeDriver:Platform.OS !== 'web',isInteraction:false});
+    animation.start();
+    return () => animation.stop();
+  },[selected,reduceMotion,blend]);
+  return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled}
+    accessibilityLabel={`Hold to translate ${language.name} to ${destination.name}`}
+    onPressIn={onPressIn} onPressOut={onPressOut}
+    style={[s.holdButton,{height:Math.max(100,Math.ceil(78*fontScale+22)),opacity:disabled ? 0.65 : 1}]}>
+    <View pointerEvents="none" style={s.mintBase}/>
+    <Animated.View pointerEvents="none" style={[s.glassClip,{transform:[
+      {translateY:reduceMotion ? 0 : Animated.add(blend.interpolate({inputRange:[0,0.7,1],outputRange:[0,-2,0]}),
+        Animated.multiply(pressure,5))},
+      {scale:reduceMotion ? 1 : Animated.multiply(blend.interpolate({inputRange:[0,0.65,1],outputRange:[1,1.008,1]}),
+        pressure.interpolate({inputRange:[0,1],outputRange:[1,0.955]}))}
+    ]}]}>
+      <GlassFace language={language} destination={destination} opacity={1} dark={false}/>
+      <GlassFace language={language} destination={destination} opacity={blend} dark/>
+      <Animated.View pointerEvents="none" style={[s.pressRim,{opacity:Animated.multiply(pressure,
+        glow.interpolate({inputRange:[0,1],outputRange:[0.50,0.95]}))}]}/>
+    </Animated.View>
+  </Pressable>;
+}
 
-    const barLoops = bars.map((bar, i) => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.delay(i * staggerDelay),
-          Animated.timing(bar, {
-            toValue: 1,
-            duration: duration,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: false,
-          }),
-          Animated.timing(bar, {
-            toValue: 0,
-            duration: duration,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: false,
-          }),
-        ])
-      );
-    });
+const waveSteps = Array.from({length:17}, (_,i) => i/16);
+const waveHeights = [8,16,26,18,30,22,12,6];
 
-    barLoops.forEach(l => l.start());
+const VoiceWave = React.memo(function VoiceWave({level,reduceMotion}) {
+  const [phase] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loop = Animated.loop(Animated.timing(phase,{toValue:1,duration:820,
+      easing:Easing.linear,useNativeDriver:Platform.OS !== 'web',isInteraction:false}));
+    loop.start();
+    return () => { loop.stop(); phase.setValue(0); };
+  },[phase,reduceMotion]);
+  const bars = React.useMemo(() => waveHeights.map((_,i) => Animated.multiply(
+    level.interpolate({inputRange:[0,1],outputRange:[0.18,1]}),
+    phase.interpolate({inputRange:waveSteps,outputRange:waveSteps.map(t =>
+      0.76 + 0.24*Math.cos(2*Math.PI*(t-i/8)))})
+  )),[phase,level]);
+  return <Animated.View pointerEvents="none" style={[s.voiceWave,{opacity:level.interpolate({
+    inputRange:[0,0.03,0.15],outputRange:[0,0.35,1],extrapolate:'clamp'})}]}>
+    {waveHeights.map((height,index) => <Animated.View key={index}
+      style={{width:3,height,borderRadius:2,backgroundColor:index%3 === 0 ? '#47bcae' : '#008776',
+        transform:[{scaleY:reduceMotion ? 0.7 : bars[index]}]}} />)}
+  </Animated.View>;
+});
 
-    return () => {
-      barLoops.forEach(l => l.stop());
-    };
-  }, [isListening, bars]);
+function LiveCaption({captions, listening, reduceMotion}) {
+  const draft = React.useSyncExternalStore(captions.subscribe, captions.read, captions.read);
+  const scroll = useRef(null);
+  const viewport = useRef(0);
+  const hasWords = Boolean(draft.input || draft.suffix);
+  const [reveal] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!hasWords || reduceMotion) { reveal.setValue(1); return; }
+    reveal.setValue(0.8);
+    const animation = Animated.timing(reveal,{toValue:1,duration:130,
+      useNativeDriver:Platform.OS !== 'web',isInteraction:false});
+    animation.start();
+    return () => animation.stop();
+  },[hasWords,reduceMotion,reveal]);
+  return <ScrollView ref={scroll} style={{height:64,flexGrow:0}} showsVerticalScrollIndicator={false}
+    onLayout={event => {viewport.current = event.nativeEvent.layout.height;}}
+    onContentSizeChange={(_,next) => {
+      if (viewport.current && next > viewport.current) scroll.current?.scrollToEnd({animated:!reduceMotion});
+    }}>
+    <Animated.Text style={[s.listeningTranscriptText,{opacity:reveal}]}>
+      {draft.input || (!draft.suffix ? (listening ? 'Speak now' : 'Your words appear here') : '')}
+      {Boolean(draft.suffix) && <Text style={{color:muted}}>{draft.input ? ' ' : ''}{draft.suffix}</Text>}
+    </Animated.Text>
+  </ScrollView>;
+}
 
-  // Classic voice assistant wave heights (balanced & proportionate)
-  const baseHeights = [8, 16, 30, 20, 10];
-  const barW = Math.max(3, Math.round(3.4 * scale));
-  const barGap = Math.max(4, Math.round(4.5 * scale));
-  const barIndices = reverse ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
-
+const MessageRow = React.memo(function MessageRow({item, speakTranslation, editOriginal}) {
+  const isMe = item.fromFirst === true;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: barGap, height: Math.round(42 * scale), justifyContent: 'center' }}>
-      {barIndices.map((idx, pos) => {
-        const baseH = baseHeights[idx];
-        const barAnim = bars[idx];
-        const barHeight = barAnim.interpolate({
-          inputRange: [0, 1],
-          outputRange: [
-            Math.max(4, Math.round(baseH * (isListening ? 0.35 : 0.5) * scale)),
-            Math.round(baseH * (isListening ? 1.45 : 1.15) * scale),
-          ],
-          extrapolate: 'clamp',
-        });
+    <View
+      key={item.id}
+      style={[s.bubbleRow, isMe ? s.bubbleRowRight : s.bubbleRowLeft]}
+    >
+      <View style={[s.bubbleCard, isMe ? s.bubbleCardMe : s.bubbleCardPartner]}>
+        {/* Speaker Label & Flag */}
+        <View style={s.bubbleHeaderRow}>
+          <View style={s.bubbleSpeakerTag}>
+            <Text style={s.bubbleFlag}>{item.source?.flag || '◉'}</Text>
+            <Text style={s.bubbleSpeakerText}>
+              {item.interrupted ? 'Partial turn' : item.source ? item.source.name + ' → ' + item.target.name : 'Conversation turn'}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Play audio translation"
+            disabled={item.pending || !item.translatedText}
+            onPress={() => speakTranslation(item.translatedText,item.target?.code)}
+            style={({ pressed }) => [s.speakerBtn, pressed && { opacity: 0.6 }]}
+          >
+            <SvgIcon name="Speaker" size={17} color={isMe ? teal : '#006d64'} />
+          </Pressable>
+        </View>
 
-        return (
-          <Animated.View
-            key={pos}
-            style={{
-              height: barHeight,
-              width: barW,
-              borderRadius: barW / 2,
-              backgroundColor: isListening ? '#00f5d4' : '#2dd4bf',
-              shadowColor: isListening ? '#00f5d4' : '#14b8a6',
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: isListening ? 0.7 : 0.25,
-              shadowRadius: isListening ? 5 : 2,
-            }}
-          />
-        );
-      })}
+        {/* Original Spoken Text */}
+        <Text style={s.originalText}>{item.originalText}</Text>
+        <Pressable accessibilityRole="button" disabled={item.pending} onPress={() => editOriginal(item)} hitSlop={6}>
+          <Text style={{color:teal,paddingVertical:6}}>{item.failed ? 'Retry or edit' : item.pending ? '' : 'Edit original'}</Text>
+        </Pressable>
+
+        <View style={s.bubbleDivider} />
+
+        {/* Translated Text */}
+        <View style={s.translatedRow}>
+          <Text style={s.translatedText}>{item.translatedText || (item.pending ? 'Translating…' : item.failed ? 'Translation unavailable' : '')}</Text>
+        </View>
+      </View>
     </View>
   );
-}
+});
 
 export default function ConversationScreen({
   source = POPULAR_LANGUAGES[0],
@@ -366,66 +396,43 @@ export default function ConversationScreen({
   onBack,
   scale = 1,
   transitionAnim,
-  autoListen = false,
+
 }) {
   const inset = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const w = Platform.OS === 'web' ? Math.min(432, width) : width;
 
   // Active languages
-  const [srcLang, setSrcLang] = useState(source);
-  const [tgtLang, setTgtLang] = useState(target);
+  const [srcLang, setSrcLang] = useState(() => liveLanguage(source));
+  const [tgtLang, setTgtLang] = useState(() => liveLanguage(target));
 
-  // Active Speaker: 'source' (e.g. English / You) | 'target' (e.g. Japanese / Partner)
-  const [activeSpeaker, setActiveSpeaker] = useState('source');
-
-  // Listening state
-  const [isListening, setIsListening] = useState(false);
-  const [listeningTranscript, setListeningTranscript] = useState('');
-  const [listeningTranslation, setListeningTranslation] = useState('');
-  const [isTranslating, setIsTranslating] = useState(false);
-
-  // Auto-speak translation aloud
-  const [autoSpeak, setAutoSpeak] = useState(true);
-
+  const live = useLiveInterpreter(srcLang,tgtLang);
+  const {messages, captions, status} = live;
+  const isListening = status !== 'idle';
+  const [languageSearch,setLanguageSearch] = useState('');
+  const statusTitle = {idle:'Hold to speak', starting:'Opening microphone', listening:'Listening', finishing:'Finishing transcript', translating:'Translating'}[status];
   // Modal pickers
   const [pickerType, setPickerType] = useState(null); // 'source' | 'target'
   const [textInputVisible, setTextInputVisible] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const [typedFirst, setTypedFirst] = useState(true);
   const [typedMessage, setTypedMessage] = useState('');
 
   // 3D Swap Animation
-  const swapAnim = useRef(new Animated.Value(0)).current;
+  const swapAnim = useState(() => new Animated.Value(0))[0];
   const [swapped, setSwapped] = useState(false);
 
-  // Mic Pulse animation
-  const pulseAnim = useRef(new Animated.Value(0)).current;
-  const micScaleAnim = useRef(new Animated.Value(1)).current;
-
   // Scroll View ref
+
   const scrollRef = useRef(null);
-
-  // Conversation Dialogue Messages
-  const [messages, setMessages] = useState([
-    {
-      id: 'm1',
-      speaker: 'source', // You (English)
-      originalText: 'Excuse me, where is the nearest subway station?',
-      translatedText: 'すみません、一番近い地下鉄の駅はどこですか？',
-      srcLang: POPULAR_LANGUAGES[0],
-      tgtLang: POPULAR_LANGUAGES[1],
-      time: 'Just now',
-    },
-    {
-      id: 'm2',
-      speaker: 'target', // Partner (Japanese)
-      originalText: 'この道をまっすぐ進んで、角を右に曲がってください。',
-      translatedText: 'Go straight down this street, then turn right at the corner.',
-      srcLang: POPULAR_LANGUAGES[1],
-      tgtLang: POPULAR_LANGUAGES[0],
-      time: 'Just now',
-    },
-  ]);
-
+  const scrollPending = useRef(false);
+  const playback = useRef(0);
+  useEffect(() => {
+    const stopPlayback = () => { playback.current++; Speech.stop().catch(() => {}); };
+    const sub = AppState.addEventListener('change', state => { if(state==='background') stopPlayback(); });
+    return () => { sub.remove(); stopPlayback(); };
+  }, []);
+  useEffect(() => { scrollPending.current = true; }, [messages.length, status]);
   // Handle hardware back on Android
   useEffect(() => {
     const onBackPress = () => {
@@ -439,43 +446,14 @@ export default function ConversationScreen({
     return () => sub.remove();
   }, [onBack]);
 
-  // Ambient Mic Glow Loop
-  useEffect(() => {
-    let loop;
-    if (isListening) {
-      pulseAnim.setValue(0);
-      loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 1000,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 0,
-            duration: 1000,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-        ])
-      );
-      loop.start();
-    } else {
-      pulseAnim.setValue(0);
-    }
-    return () => {
-      if (loop) loop.stop();
-    };
-  }, [isListening]);
-
   // Handle Swap
   const handleSwap = () => {
+    live.stop();
     Animated.spring(swapAnim, {
       toValue: swapped ? 0 : 1,
       friction: 5,
       tension: 90,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
     setSwapped(!swapped);
 
@@ -492,21 +470,6 @@ export default function ConversationScreen({
     outputRange: ['0deg', '180deg'],
   });
 
-  const glowShadowOpacity = pulseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.38, 0.72],
-  });
-
-  // Auto-listen when arriving on conversation screen
-  useEffect(() => {
-    if (autoListen) {
-      const timer = setTimeout(() => {
-        triggerListening();
-      }, 420);
-      return () => clearTimeout(timer);
-    }
-  }, [autoListen]);
-
   // Mic slide-down transition interpolations
   const bottomCardTranslateY = transitionAnim
     ? transitionAnim.interpolate({
@@ -518,22 +481,6 @@ export default function ConversationScreen({
   const bottomCardOpacity = transitionAnim
     ? transitionAnim.interpolate({
         inputRange: [0.3, 0.75],
-        outputRange: [0, 1],
-        extrapolate: 'clamp',
-      })
-    : 1;
-
-  const bottomMicOpacity = transitionAnim
-    ? transitionAnim.interpolate({
-        inputRange: [0, 0.94, 0.98, 1],
-        outputRange: [0, 0, 1, 1],
-        extrapolate: 'clamp',
-      })
-    : 1;
-
-  const bottomWavesOpacity = transitionAnim
-    ? transitionAnim.interpolate({
-        inputRange: [0.75, 1],
         outputRange: [0, 1],
         extrapolate: 'clamp',
       })
@@ -578,115 +525,63 @@ export default function ConversationScreen({
     : 0;
 
   // Play Speech Voice
-  const speakTranslation = async (text, langCode) => {
+  const speakTranslation = React.useCallback(async (text, language) => {
+    live.stop();
+    const request = ++playback.current;
     try {
       await Speech.stop();
+      if (request !== playback.current) return;
       await Speech.speak(text, {
-        language: langCode,
+        language,
         pitch: 1.0,
         rate: 0.95,
       });
     } catch (err) {
       console.warn('Speech playback error:', err);
     }
-  };
-
-  // Perform Live Voice Simulation / Speech Translation
-  const triggerListening = (phraseKey = null, customText = null) => {
-    if (isListening) {
-      // Stop listening
-      setIsListening(false);
-      setListeningTranscript('');
-      setListeningTranslation('');
-      return;
-    }
-
-    setIsListening(true);
-    const speakerLang = activeSpeaker === 'source' ? srcLang : tgtLang;
-    const receiverLang = activeSpeaker === 'source' ? tgtLang : srcLang;
-
-    // Pick phrase
-    const keys = ['directions', 'shopping', 'food', 'help', 'greeting', 'thanks'];
-    const chosenKey = phraseKey || keys[Math.floor(Math.random() * keys.length)];
-
-    let original = customText;
-    let translated = '';
-
-    if (!original) {
-      const pair = getTranslatedPair(chosenKey, speakerLang.code, receiverLang.code);
-      original = pair.srcText;
-      translated = pair.tgtText;
-    } else {
-      const pair = getTranslatedPair('directions', speakerLang.code, receiverLang.code);
-      translated = pair.tgtText;
-    }
-
-    setListeningTranscript(original);
-    setListeningTranslation('Translating into ' + receiverLang.name + '...');
-
-    // Simulate real-time speech capture and translation delay
-    setTimeout(() => {
-      setListeningTranslation(translated);
-      setIsTranslating(true);
-
-      setTimeout(() => {
-        setIsListening(false);
-        setIsTranslating(false);
-
-        // Add to dialogue messages
-        const newMsg = {
-          id: 'm_' + Date.now(),
-          speaker: activeSpeaker,
-          originalText: original,
-          translatedText: translated,
-          srcLang: speakerLang,
-          tgtLang: receiverLang,
-          time: 'Just now',
-        };
-
-        setMessages((prev) => [...prev, newMsg]);
-
-        // Auto-speak translated voice aloud
-        if (autoSpeak) {
-          speakTranslation(translated, receiverLang.code);
-        }
-
-        // Auto-switch speaker for smooth back-and-forth dialogue
-        setActiveSpeaker((prev) => (prev === 'source' ? 'target' : 'source'));
-
-        // Scroll to bottom
-        setTimeout(() => {
-          scrollRef.current?.scrollToEnd({ animated: true });
-        }, 150);
-      }, 700);
-    }, 1100);
-  };
-
-  // Mic press in/out animation
-  const handleMicPressIn = () => {
-    Animated.spring(micScaleAnim, { toValue: 0.92, speed: 30, useNativeDriver: true }).start();
-  };
-  const handleMicPressOut = () => {
-    Animated.spring(micScaleAnim, { toValue: 1, speed: 25, useNativeDriver: true }).start();
-  };
-
+  }, [live.stop]);
+  const editOriginal = React.useCallback(item => {
+    live.stop();
+    setEdit(item);
+    setTypedMessage(item.originalText);
+    setTextInputVisible(true);
+  }, [live.stop]);
+  const renderMessage = React.useCallback(({item}) => (
+    <MessageRow item={item} speakTranslation={speakTranslation} editOriginal={editOriginal} />
+  ), [speakTranslation, editOriginal]);
+  const [reduceMotion,setReduceMotion] = useState(true);
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {if (mounted) setReduceMotion(value);}).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged',setReduceMotion);
+    return () => {mounted = false; sub.remove();};
+  }, []);
+  const holdingMic = useRef(null);
+  const [speakerCode,setSpeakerCode] = useState(srcLang.code);
+  const selectedCode = speakerCode === tgtLang.code ? tgtLang.code : srcLang.code;
+  useEffect(() => {
+    if (status === 'idle') holdingMic.current = null;
+  }, [status]);
   const handleSendTyped = () => {
-    if (!typedMessage.trim()) return;
-    const text = typedMessage.trim();
-    setTypedMessage('');
-    setTextInputVisible(false);
-    triggerListening('directions', text);
+    if (typedMessage.trim() && live.start(typedFirst,typedMessage.trim(),edit)) {
+      setTextInputVisible(false);
+      setTypedMessage('');
+    }
   };
 
   const clearMessages = () => {
-    setMessages([]);
+    live.clear();
+    playback.current++;
+    scrollPending.current = false;
+
     Speech.stop().catch(() => {});
   };
 
   const sOrb = Math.round(86 * scale);
 
   return (
-    <View style={[s.container, { backgroundColor: 'transparent' }]}>
+    <View style={[s.container, { backgroundColor: '#e1f6ef' }]}>
+      <ConversationBackdrop />
       <View style={{ width: w, flex: 1, paddingTop: inset.top }}>
         {/* ========================================================================= */}
         {/* TOP BAR & HEADER + LANGUAGE BAR (ANIMATED)                                */}
@@ -723,7 +618,7 @@ export default function ConversationScreen({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Select source language, ${srcLang.name}`}
-                onPress={() => setPickerType('source')}
+                onPress={() => {live.stop(); setLanguageSearch(''); setPickerType('source');}}
                 style={({ pressed }) => [s.langPill, pressed && s.langPillPressed]}
               >
                 <Text style={s.langFlag}>{srcLang.flag}</Text>
@@ -734,13 +629,13 @@ export default function ConversationScreen({
               </Pressable>
 
               {/* 3D Swap Button */}
-              <ThreeDSwapButton onPress={handleSwap} size={Math.round(40 * scale)} rotation={swapRotation} />
+              <ThreeDSwapButton onPress={handleSwap} size={Math.round(30 * scale)} rotation={swapRotation} />
 
               {/* Target Language Pill */}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Select target language, ${tgtLang.name}`}
-                onPress={() => setPickerType('target')}
+                onPress={() => {live.stop(); setLanguageSearch(''); setPickerType('target');}}
                 style={({ pressed }) => [s.langPill, pressed && s.langPillPressed]}
               >
                 <Text style={s.langFlag}>{tgtLang.flag}</Text>
@@ -757,86 +652,31 @@ export default function ConversationScreen({
         {/* CONVERSATION MESSAGE STREAM (ANIMATED)                                    */}
         {/* ========================================================================= */}
         <Animated.View style={{ flex: 1, opacity: chatFeedOpacity, transform: [{ translateY: chatFeedTranslateY }] }}>
-          <ScrollView
+          <FlatList
             ref={scrollRef}
+            data={messages}
+            keyExtractor={message => message.id}
+            initialNumToRender={6}
+            windowSize={7}
             contentContainerStyle={s.scrollContent}
             showsVerticalScrollIndicator={false}
-          >
-            {messages.length === 0 && !isListening && (
+            onContentSizeChange={() => {
+              if (scrollPending.current) {
+                scrollPending.current = false;
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }
+            }}
+            ListEmptyComponent={!isListening && (
               <View style={s.emptyStateWrap}>
-                <View style={s.emptyIconCircle}>
-                  <Image
-                    source={require('./assets/home/microphone.png')}
-                    style={{ width: 44, height: 44 }}
-                    resizeMode="contain"
-                  />
-                </View>
+                <ConversationMark />
                 <Text style={s.emptyTitle}>Start Your Conversation</Text>
                 <Text style={s.emptySub}>
-                  Tap the mic below to speak in {activeSpeaker === 'source' ? srcLang.name : tgtLang.name}.
-                  Bubble will translate in real-time.
+                  Hold your language button, speak, then release to hear the translation.
                 </Text>
               </View>
             )}
-
-            {messages.map((item) => {
-              const isMe = item.speaker === 'source';
-              return (
-                <View
-                  key={item.id}
-                  style={[s.bubbleRow, isMe ? s.bubbleRowRight : s.bubbleRowLeft]}
-                >
-                  <View style={[s.bubbleCard, isMe ? s.bubbleCardMe : s.bubbleCardPartner]}>
-                    {/* Speaker Label & Flag */}
-                    <View style={s.bubbleHeaderRow}>
-                      <View style={s.bubbleSpeakerTag}>
-                        <Text style={s.bubbleFlag}>{item.srcLang.flag}</Text>
-                        <Text style={s.bubbleSpeakerText}>
-                          {isMe ? 'You (' + item.srcLang.name + ')' : item.srcLang.name}
-                        </Text>
-                      </View>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Play audio translation"
-                        onPress={() => speakTranslation(item.translatedText, item.tgtLang.code)}
-                        style={({ pressed }) => [s.speakerBtn, pressed && { opacity: 0.6 }]}
-                      >
-                        <SvgIcon name="Speaker" size={17} color={isMe ? teal : '#006d64'} />
-                      </Pressable>
-                    </View>
-
-                    {/* Original Spoken Text */}
-                    <Text style={s.originalText}>{item.originalText}</Text>
-
-                    <View style={s.bubbleDivider} />
-
-                    {/* Translated Text */}
-                    <View style={s.translatedRow}>
-                      <Text style={s.translatedText}>{item.translatedText}</Text>
-                    </View>
-                  </View>
-                </View>
-              );
-            })}
-
-            {/* Active Listening Indicator Card */}
-            {isListening && (
-              <View style={s.activeListeningCard}>
-                <View style={s.activeListeningTop}>
-                  <View style={s.pulseRecordingDot} />
-                  <Text style={s.activeListeningTitle}>
-                    Listening to {activeSpeaker === 'source' ? srcLang.name : tgtLang.name}...
-                  </Text>
-                </View>
-                {Boolean(listeningTranscript) && (
-                  <Text style={s.listeningTranscriptText}>{listeningTranscript}</Text>
-                )}
-                {Boolean(listeningTranslation) && (
-                  <Text style={s.listeningTranslationText}>{listeningTranslation}</Text>
-                )}
-              </View>
-            )}
-          </ScrollView>
+            renderItem={renderMessage}
+          />
         </Animated.View>
 
         {/* ========================================================================= */}
@@ -854,64 +694,43 @@ export default function ConversationScreen({
             },
           ]}
         >
-          {/* Central 3D Listening Mic Ball with Equalizer Waveform */}
-          <View style={s.micRow}>
-            {/* Left Sound Wave */}
-            <Animated.View style={{ opacity: bottomWavesOpacity }}>
-              <ConversationWaveform isListening={isListening} scale={scale} />
-            </Animated.View>
-
-            {/* 3D Mic Ball */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isListening ? 'Stop listening' : 'Start speaking'}
-              onPress={() => triggerListening()}
-              onPressIn={handleMicPressIn}
-              onPressOut={handleMicPressOut}
-              style={{ alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Animated.View
-                style={{
-                  opacity: bottomMicOpacity,
-                  transform: [{ scale: micScaleAnim }],
-                }}
-              >
-                <Animated.View
-                  style={[
-                    s.micSphere,
-                    {
-                      width: sOrb,
-                      height: sOrb,
-                      borderRadius: sOrb / 2,
-                      shadowColor: isListening ? '#00e5cc' : '#014e47',
-                      shadowOffset: { width: 0, height: isListening ? 6 : 8 },
-                      shadowOpacity: isListening ? glowShadowOpacity : 0.35,
-                      shadowRadius: isListening ? 20 : 12,
-                      elevation: isListening ? 10 : 6,
-                    },
-                  ]}
-                >
-                  <Image
-                    source={require('./assets/home/microphone.png')}
-                    resizeMode="contain"
-                    style={{ width: '88%', height: '88%' }}
-                  />
-                </Animated.View>
-              </Animated.View>
-            </Pressable>
-
-            {/* Right Sound Wave */}
-            <Animated.View style={{ opacity: bottomWavesOpacity }}>
-              <ConversationWaveform isListening={isListening} scale={scale} reverse />
-            </Animated.View>
+          <View style={s.activeListeningCard}>
+              <View style={{flex:1}}>
+                <Text style={s.activeListeningTitle}>{status === 'idle' ? 'Transcript' : statusTitle}</Text>
+                <LiveCaption captions={captions} reduceMotion={reduceMotion} listening={status === 'listening'} />
+              </View>
+              <View style={{width:50,alignItems:'center'}}>
+                {status === 'listening' && <VoiceWave level={live.level} reduceMotion={reduceMotion} />}
+              </View>
           </View>
-
-          {/* Status Label & Keyboard Toggle */}
+          {!!live.error && <Text accessibilityLiveRegion="polite" style={{color:'#814126',textAlign:'center',padding:8}}>{live.error}</Text>}
+          <View style={{flexDirection:'row', gap:10, paddingVertical:3}}>
+            {[srcLang,tgtLang].map((lang,index) => {
+              const other = index === 0 ? tgtLang : srcLang;
+              const selected = lang.code === selectedCode;
+              const blocked = status === 'finishing' || !live.canRecord;
+              return <SpeakerButton key={index} language={lang} destination={other}
+                selected={selected} held={holdingMic.current === index && (status === 'starting' || status === 'listening')}
+                disabled={blocked} reduceMotion={reduceMotion}
+                onPressIn={() => {
+                  if (holdingMic.current !== null) return;
+                  playback.current++;
+                  if (live.start(index === 0)) {
+                    holdingMic.current = index;
+                    setSpeakerCode(lang.code);
+                  }
+                }}
+                onPressOut={() => {
+                  if (holdingMic.current === index) { holdingMic.current = null; live.finishTurn(); }
+                }}
+              />;
+            })}
+          </View>
           <Animated.View style={[s.micFooterRow, { opacity: bottomSubControlsOpacity }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Type translation"
-              onPress={() => setTextInputVisible(true)}
+              onPress={() => {live.stop(); setEdit(null); setTypedFirst(true); setTypedMessage(''); setTextInputVisible(true);}}
               style={({ pressed }) => [s.actionCircleBtn, pressed && { opacity: 0.6 }]}
             >
               <SvgIcon name="Keyboard" size={20} color={teal} />
@@ -919,20 +738,20 @@ export default function ConversationScreen({
 
             <View style={{ alignItems: 'center' }}>
               <Text style={s.micStatusTitle}>
-                {isListening ? 'Listening...' : 'Tap to speak'}
+                {statusTitle}
               </Text>
               <Text style={s.micStatusSub}>
-                {isListening ? 'Speak clearly into mic' : 'Translate into ' + (activeSpeaker === 'source' ? tgtLang.name : srcLang.name)}
+                {status === 'listening' ? 'Release to translate' : status === 'idle' ? 'Hold your language button' : ''}
               </Text>
             </View>
 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Toggle voice playback"
-              onPress={() => setAutoSpeak(!autoSpeak)}
-              style={({ pressed }) => [s.actionCircleBtn, autoSpeak && s.actionCircleActive, pressed && { opacity: 0.6 }]}
+              onPress={live.toggleMute}
+              style={({ pressed }) => [s.actionCircleBtn, !live.muted && s.actionCircleActive, pressed && { opacity: 0.6 }]}
             >
-              <SvgIcon name="AutoPlayOn" size={20} color={autoSpeak ? '#ffffff' : muted} />
+              <SvgIcon name="AutoPlayOn" size={20} color={!live.muted ? '#ffffff' : muted} />
             </Pressable>
           </Animated.View>
         </Animated.View>
@@ -955,8 +774,9 @@ export default function ConversationScreen({
                 </Pressable>
               </View>
 
-              <ScrollView>
-                {POPULAR_LANGUAGES.map((item) => {
+              <TextInput placeholder="Search languages" accessibilityLabel="Search languages" value={languageSearch} onChangeText={setLanguageSearch} style={s.textInputField}/>
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {LIVE_LANGUAGES.filter(item => (item.name+' '+(item.native || '')+' '+item.code).toLowerCase().includes(languageSearch.trim().toLowerCase())).map((item) => {
                   const isSelected =
                     pickerType === 'source' ? srcLang.code === item.code : tgtLang.code === item.code;
                   return (
@@ -964,11 +784,11 @@ export default function ConversationScreen({
                       key={item.code}
                       onPress={() => {
                         if (pickerType === 'source') {
-                          if (item.code === tgtLang.code) setTgtLang(srcLang);
+                          if (item.code === tgtLang.code) {setTgtLang(srcLang); onUpdateTarget?.(srcLang); }
                           setSrcLang(item);
                           if (onUpdateSource) onUpdateSource(item);
                         } else {
-                          if (item.code === srcLang.code) setSrcLang(tgtLang);
+                          if (item.code === srcLang.code) {setSrcLang(tgtLang); onUpdateSource?.(tgtLang); }
                           setTgtLang(item);
                           if (onUpdateTarget) onUpdateTarget(item);
                         }
@@ -998,14 +818,15 @@ export default function ConversationScreen({
           <View style={s.modalOverlay}>
             <View style={[s.textInputCard, { width: Math.min(w * 0.9, 360) }]}>
               <View style={s.modalHeader}>
-                <Text style={s.modalTitle}>Type message to translate</Text>
+                <Text style={s.modalTitle}>{edit ? 'Edit original' : 'Type a message'}</Text>
                 <Pressable onPress={() => setTextInputVisible(false)} style={s.modalCloseBtn}>
                   <Text style={s.modalCloseText}>✕</Text>
                 </Pressable>
               </View>
 
+              {!edit && <Pressable onPress={() => setTypedFirst(!typedFirst)}><Text style={{color:teal,paddingVertical:10}}>{typedFirst ? srcLang.name : tgtLang.name} {'\u2192'} {typedFirst ? tgtLang.name : srcLang.name} {'\u21c4'}</Text></Pressable>}
               <TextInput
-                placeholder={`Type in ${activeSpeaker === 'source' ? srcLang.name : tgtLang.name}...`}
+                placeholder={`Type in ${edit?.source.name || (typedFirst ? srcLang.name : tgtLang.name)}`}
                 placeholderTextColor="#8aa6ac"
                 value={typedMessage}
                 onChangeText={setTypedMessage}
@@ -1079,22 +900,7 @@ const s = StyleSheet.create({
 
   // Conversation Dialogue Messages
   scrollContent: { paddingHorizontal: 16, paddingBottom: 24, gap: 14, flexGrow: 1 },
-  emptyStateWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 40, paddingHorizontal: 24, gap: 10 },
-  emptyIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#dff1ee',
-    shadowColor: '#005f56',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
-  },
+  emptyStateWrap: { alignItems: 'center', justifyContent: 'center', flexGrow: 1, paddingVertical: 14, paddingHorizontal: 24, gap: 8 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: ink },
   emptySub: { fontSize: 13, color: muted, textAlign: 'center', lineHeight: 19 },
 
@@ -1114,8 +920,8 @@ const s = StyleSheet.create({
     elevation: 2,
     gap: 6,
   },
-  bubbleCardMe: { backgroundColor: '#ffffff', borderColor: '#d7efea' },
-  bubbleCardPartner: { backgroundColor: '#f0fcf9', borderColor: '#c8ebe4' },
+  bubbleCardMe: { backgroundColor: '#ffffff', borderColor: '#c8e7df', borderBottomRightRadius:7 },
+  bubbleCardPartner: { backgroundColor: '#e9f8f4', borderColor: '#b7ded4', borderBottomLeftRadius:7 },
 
   bubbleHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   bubbleSpeakerTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1130,11 +936,12 @@ const s = StyleSheet.create({
 
   // Active Listening Card
   activeListeningCard: {
+    flexDirection:'row',alignItems:'center',
     backgroundColor: '#ffffff',
     borderRadius: 18,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#2dd4bf',
+    borderColor: '#a6dfd5',
     shadowColor: '#00baa8',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -1142,6 +949,19 @@ const s = StyleSheet.create({
     elevation: 3,
     gap: 6,
   },
+  voiceWave: {width:50,height:32,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:2},
+  holdButton: {flex:1,minWidth:0},
+  pressRim: {position:'absolute',top:3,left:3,right:3,bottom:3,borderRadius:21,borderWidth:1,borderColor:'#b4ded5'},
+  mintBase: {position:'absolute',top:5,bottom:1,left:3,right:3,borderRadius:23,backgroundColor:'#d1e5df'},
+  glassClip: {position:'absolute',top:1,bottom:4,left:1,right:1,borderRadius:23,overflow:'hidden'},
+  // Sample only the glass face: the generated bitmap has a baked shadow below its rim.
+  holdArtwork: {position:'absolute',top:'-5%',left:'-2.5%',width:'105%',height:'123%'},
+  holdLabels: {position:'absolute',top:0,bottom:0,left:0,right:0,
+    alignItems:'stretch',justifyContent:'center',paddingHorizontal:18,paddingBottom:2},
+  holdTop: {flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:5},
+  holdFlag: {fontSize:17,includeFontPadding:false},
+  holdLanguage: {fontSize:16,fontWeight:'700',textAlign:'left',includeFontPadding:false},
+  holdDirection: {fontSize:12,marginTop:2,textAlign:'left',includeFontPadding:false},
   activeListeningTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pulseRecordingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#00cbb7' },
   activeListeningTitle: { fontSize: 13, fontWeight: '700', color: teal },
