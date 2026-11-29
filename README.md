@@ -70,6 +70,10 @@ Bubble/
 
 ---
 
+## Cloud voice setup
+
+For live voice translation on Android, follow the [Firebase setup, full language list, and device test guide](apps/mobile/CLOUD_VOICE.md). Use the native Android build for voice. Expo Go and the browser preview support reviewing the interface.
+
 ## 🚀 Getting Started
 
 ### Prerequisites
