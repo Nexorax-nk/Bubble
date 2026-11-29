@@ -27,7 +27,7 @@ export function AvatarImage({ uri, size = 96, scale = 1 }) {
   // Beautiful high-res 3D stylized profile avatar portrait
   return (
     <Image
-      source={require('./assets/profile_default.png')}
+      source={require('./assets/profile_default.webp')}
       style={{ width: '100%', height: '100%', borderRadius: size / 2 }}
       resizeMode="cover"
     />
@@ -306,7 +306,7 @@ export default function ProfileScreen({ profile, onUpdateProfile, onBack, onScre
               {/* Banner Illustration & Overlapping Avatar */}
               <View style={s.heroContainer}>
                 <Image
-                  source={require('./assets/onboarding/profile banner.png')}
+                  source={require('./assets/onboarding/profile banner.webp')}
                   style={[s.fujiBg, { height: Math.round(155 * scale) }]}
                   resizeMode="cover"
                 />

@@ -8,11 +8,12 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import Svg, { Circle, Defs, LinearGradient as Paint, Path, Stop } from 'react-native-svg';
 import ProfileSetup from './ProfileSetup';
 import TranslatorHome from './TranslatorHome';
+import { useInterpreterStartup } from './useLiveInterpreter';
 
 const pages = [
-  { art: require('./assets/onboarding/translate.png'), title: 'Translate Anywhere', copy: 'Speak, type, or scan to\ncommunicate in any language.' },
-  { art: require('./assets/onboarding/voice.png'), title: 'Real-Time Voice\nTranslation', copy: 'Have a natural conversation\nacross languages.' },
-  { art: require('./assets/onboarding/travel.png'), title: 'Your Travel Companion', copy: 'Perfect for shopping, dining,\nasking directions, and more.' },
+  { art: require('./assets/onboarding/translate.webp'), title: 'Translate Anywhere', copy: 'Speak, type, or scan to\ncommunicate in any language.' },
+  { art: require('./assets/onboarding/voice.webp'), title: 'Real-Time Voice\nTranslation', copy: 'Have a natural conversation\nacross languages.' },
+  { art: require('./assets/onboarding/travel.webp'), title: 'Your Travel Companion', copy: 'Perfect for shopping, dining,\nasking directions, and more.' },
 ];
 
 function Waves() {
@@ -44,18 +45,19 @@ function Screens() {
   const unit = Math.min(w / 360, 1.28);
   const canvasHeight = Math.max(height, 590 * unit + inset.bottom);
   const page = pages[step];
-  const reveal = useRef(new Animated.Value(0)).current;
+  const reveal = useState(() => new Animated.Value(0))[0];
 
   useEffect(() => {
+    if (!page) return;
     reveal.setValue(0);
     const entrance = Animated.timing(reveal, { toValue: 1, duration: 300, useNativeDriver: Platform.OS !== 'web' });
     entrance.start();
     return () => entrance.stop();
-  }, [step, reveal]);
+  }, [page, reveal]);
 
   useEffect(() => {
     if (step !== -1) return;
-    const timer = setTimeout(() => setStep(0), 6000);
+    const timer = setTimeout(() => setStep(0), 650);
     return () => clearTimeout(timer);
   }, [step]);
 
@@ -161,7 +163,7 @@ function Screens() {
         {!page ? <>
           <Waves/>
           <View style={[s.middle, { top: '27%' }]}>
-            <Image source={require("./assets/onboarding/bubble.png")} resizeMode="contain" style={{width:148*unit,height:129*unit}}/>
+            <Image source={require("./assets/onboarding/bubble.webp")} resizeMode="contain" style={{width:148*unit,height:129*unit}}/>
             <Text style={[s.heading, { fontSize: 58*unit, letterSpacing: -2.6*unit }]}>Bubble</Text>
             <Text style={[s.slogan, { fontSize: 24*unit, marginTop: 17*unit }]}>Break language barriers{'\n'}instantly.</Text>
           </View>
@@ -200,6 +202,7 @@ function Screens() {
 }
 
 export default function App() {
+  useInterpreterStartup();
   return <SafeAreaProvider><Screens/></SafeAreaProvider>;
 }
 
