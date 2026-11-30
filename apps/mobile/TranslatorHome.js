@@ -1,7 +1,11 @@
+import {saveLocalProfile,saveLanguagePair} from './localSession';
+import CameraTranslate from './CameraTranslate';
+import ModeBadge from './ModeBadge';
+import {requireOptionalNativeModule} from 'expo';
 import { LIVE_LANGUAGES, liveLanguage } from './liveLanguages';
 import { Waveform, useWavePhase } from './Waveform';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, AccessibilityInfo, Animated, Easing, FlatList, Image, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
@@ -9,6 +13,8 @@ import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, RadialGra
 import { POPULAR_LANGUAGES } from './ProfileSetup';
 import ProfileScreen, { AvatarImage } from './ProfileScreen';
 import ConversationScreen from './ConversationScreen';
+import PhrasebookScreen from './PhrasebookScreen';
+import HybridTranslate from './HybridTranslate';
 
 const ink = '#112d33', teal = '#008e85';
 const icons = {
@@ -323,7 +329,7 @@ function Button({ children, style, onPress, label }) {
   );
 }
 
-export default function TranslatorHome({ profile }) {
+export default function TranslatorHome({ profile, initialPair }) {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const w = Platform.OS === 'web' ? Math.min(432, width) : width;
@@ -345,16 +351,7 @@ export default function TranslatorHome({ profile }) {
   const sNavIcon = Math.round(20 * scale);
   const sNavText = Math.round(11 * scale);
 
-  const [currentProfile, setCurrentProfile] = useState(
-    profile || {
-      firstName: 'Emma',
-      lastName: 'Carter',
-      fullName: 'Emma Carter',
-      language: { code: 'en', name: 'English', flag: '🇺🇸' },
-      country: { code: 'IN', name: 'India', flag: '🇮🇳' },
-      avatarUri: profile?.avatarUri || null,
-    }
-  );
+  const [currentProfile, setCurrentProfile] = useState(profile);
   const [autoListen,setAutoListen] = useState(false);
   const [activeTab, setActiveTab] = useState('Translate');
   const [conversationReady,setConversationReady] = useState(false);
@@ -394,11 +391,25 @@ export default function TranslatorHome({ profile }) {
     return () => animation.stop();
   },[origin,conversationReady,activeTab,reduceMotion,spread]);
   const [currentProfileScreen, setCurrentProfileScreen] = useState('main');
-  const [source, setSource] = useState(() => liveLanguage(profile?.language || POPULAR_LANGUAGES[0]));
-  const [target, setTarget] = useState(() => liveLanguage(source.code === 'ja-JP' ? POPULAR_LANGUAGES[0] : POPULAR_LANGUAGES[1]));
+  const [source, setSource] = useState(() => liveLanguage(initialPair?.source || profile?.language || POPULAR_LANGUAGES[0]));
+  const [target, setTarget] = useState(() => liveLanguage(initialPair?.target || profile?.targetLanguage || (source.code === 'ja-JP' ? POPULAR_LANGUAGES[0] : POPULAR_LANGUAGES[1])));
+  useEffect(() => {
+    saveLanguagePair(source,target).catch(() => Alert.alert('Could not save languages','Your selections will last for this session.'));
+  },[source,target]);
+  const [pickerLanguages,setPickerLanguages] = useState(LIVE_LANGUAGES);
   const [panel, setPanel] = useState('');
+  useEffect(() => {
+    if (!['I speak','Translate to'].includes(panel) || pickerLanguages !== LIVE_LANGUAGES) return;
+    let active = true;
+    const api = requireOptionalNativeModule('BubbleLive');
+    api?.translationPacks?.().then(rows => {
+      const known = new Set(LIVE_LANGUAGES.map(l => l.code === 'cmn' ? 'zh' : l.code.split('-')[0]));
+      const extra = rows.filter(r => !known.has(r.code)).map(r => ({code:r.code,name:r.name,native:r.name,flag:'🌐'}));
+      if (active) setPickerLanguages([...LIVE_LANGUAGES,...extra]);
+    }).catch(() => {});
+    return () => { active = false; };
+  },[panel,pickerLanguages]);
   const [history, setHistory] = useState([]);
-  const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
 
   const swapAnim = useState(() => new Animated.Value(0))[0];
@@ -420,7 +431,7 @@ export default function TranslatorHome({ profile }) {
     outputRange: ['0deg', '180deg'],
   });
 
-  const open = name => { setQuery(''); setNotice(''); setPanel(name); };
+  const open = name => { setNotice(''); setPanel(name); };
   const swap = () => {
     setSource(target);
     setTarget(source);
@@ -447,7 +458,7 @@ export default function TranslatorHome({ profile }) {
   };
   useEffect(() => () => { Speech.stop().catch(() => {}); }, []);
 
-  const phraseList = phrases.filter(row => phraseIn(row, target) && phraseIn(row, source)?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const phraseList = phrases.filter(row => phraseIn(row, target) && phraseIn(row, source));
 
   const choose = lang => {
     if (panel === 'I speak') {
@@ -497,14 +508,37 @@ export default function TranslatorHome({ profile }) {
     </Animated.View>
   );
 
+  if (activeTab === 'Phrases') {
+    return (
+      <View style={s.outer}>
+        <PhrasebookScreen
+          source={source}
+          target={target}
+          onUpdateSource={setSource}
+          onUpdateTarget={setTarget}
+          onBack={() => setActiveTab('Translate')}
+          onTabPress={name => {
+            if (name === 'Profile') setActiveTab('Profile');
+            else if (name === 'Translate') setActiveTab('Translate');
+            else if (name === 'Conversation') { setAutoListen(false); setActiveTab('Conversation'); }
+            else if (name === 'Phrases') setActiveTab('Phrases');
+          }}
+          scale={scale}
+        />
+      </View>
+    );
+  }
+
   if (activeTab === 'Profile') {
     return (
       <View style={s.outer}>
         <ProfileScreen
           profile={currentProfile}
           onUpdateProfile={updated => {
+            saveLocalProfile(updated).catch(() => Alert.alert('Could not save profile','Please retry your change before closing Bubble.'));
             setCurrentProfile(updated);
-            if (updated.language) setSource(liveLanguage(updated.language));
+            if (updated.language && updated.language.code !== currentProfile.language?.code) setSource(liveLanguage(updated.language));
+            if (updated.targetLanguage && updated.targetLanguage.code !== currentProfile.targetLanguage?.code) setTarget(liveLanguage(updated.targetLanguage));
           }}
           onBack={() => {
             setCurrentProfileScreen('main');
@@ -524,12 +558,15 @@ export default function TranslatorHome({ profile }) {
                     if (name === 'Profile') setActiveTab('Profile');
                     else if (name === 'Translate') setActiveTab('Translate');
                     else if (name === 'Conversation') {setAutoListen(false); setActiveTab('Conversation');}
-                    else { setActiveTab('Translate'); open(name === 'Phrases' ? 'Phrasebook' : name); }
+                    else if (name === 'Phrases') setActiveTab('Phrases');
+                    else { setActiveTab('Translate'); open(name); }
                   }}
                   style={[s.navTab, isActive && s.navTabActive, { paddingVertical: Math.round(6 * scale) }]}
                 >
                   <Icon name={name} size={sNavIcon} color={isActive ? teal : '#628087'} />
-                  <Text style={[s.navLabel, isActive && s.navLabelActive, { fontSize: sNavText }]}>{name}</Text>
+                  <Text style={[s.navLabel, isActive && s.navLabelActive, { fontSize: sNavText }]}>
+                    {name === 'Phrases' ? 'Phrasebook' : name}
+                  </Text>
                 </Button>
               );
             })}
@@ -551,7 +588,7 @@ export default function TranslatorHome({ profile }) {
               <View style={s.header}>
                 <Image source={require('./assets/onboarding/bubble.webp')} style={{ width: sLogo, height: sLogo }} />
                 <Text style={[s.brand, { fontSize: sBrand, lineHeight: Math.round(sBrand * 1.15) }]}>Bubble</Text>
-                <View style={s.badge}><View style={s.dot} /><Text style={[s.badgeText, { fontSize: Math.round(10 * scale) }]}>Cloud voice</Text></View>
+                <ModeBadge/>
                 <Button label="Notifications" onPress={() => open('Notifications')} style={[s.iconButton, { width: Math.round(38 * scale), height: Math.round(42 * scale) }]}>
                   <Icon name="Bell" color={ink} size={Math.round(21 * scale)} />
                 </Button>
@@ -645,7 +682,13 @@ export default function TranslatorHome({ profile }) {
               ].map(item => (
                 <Button
                   key={item.name}
-                  onPress={() => open(item.name === 'Phrases' ? 'Phrasebook' : item.name)}
+                  onPress={() => {
+                    if (item.name === 'Phrases') {
+                      setActiveTab('Phrases');
+                    } else {
+                      open(item.name);
+                    }
+                  }}
                   style={[s.shortcutCard, { paddingVertical: sShortcutPad }]}
                 >
                   <Icon name={item.icon} size={sShortcutIcon} color={teal} />
@@ -666,12 +709,15 @@ export default function TranslatorHome({ profile }) {
                     if (name === 'Profile') setActiveTab('Profile');
                     else if (name === 'Translate') setActiveTab('Translate');
                     else if (name === 'Conversation') {setAutoListen(false); setActiveTab('Conversation');}
-                    else { setActiveTab('Translate'); open(name === 'Phrases' ? 'Phrasebook' : name); }
+                    else if (name === 'Phrases') setActiveTab('Phrases');
+                    else { setActiveTab('Translate'); open(name); }
                   }}
                   style={[s.navTab, isActive && s.navTabActive, { paddingVertical: Math.round(6 * scale) }]}
                 >
                   <Icon name={name} size={sNavIcon} color={isActive ? teal : '#628087'} />
-                  <Text style={[s.navLabel, isActive && s.navLabelActive, { fontSize: sNavText }]}>{name}</Text>
+                  <Text style={[s.navLabel, isActive && s.navLabelActive, { fontSize: sNavText }]}>
+                    {name === 'Phrases' ? 'Phrasebook' : name}
+                  </Text>
                 </Button>
               );
             })}
@@ -689,27 +735,32 @@ export default function TranslatorHome({ profile }) {
                   <Text style={{ fontSize: 24 }}>×</Text>
                 </Button>
               </View>
-              <ScrollView keyboardShouldPersistTaps="handled">
-                {['I speak', 'Translate to'].includes(panel) &&
-                  LIVE_LANGUAGES.map(lang => (
-                    <Button key={lang.code} onPress={() => choose(lang)} style={s.item}>
+              {['I speak', 'Translate to'].includes(panel) ? (
+                <FlatList
+                  data={pickerLanguages}
+                  keyboardShouldPersistTaps="handled"
+                  keyExtractor={lang => lang.code}
+                  renderItem={({ item: lang }) => (
+                    <Button onPress={() => choose(lang)} style={s.item}>
                       <Text style={s.line}>{lang.flag}   {lang.name}</Text>
                     </Button>
-                  ))}
-                {['Type', 'Conversation', 'Phrasebook', 'Voice translation', 'Camera'].includes(panel) && (
+                  )}
+                />
+              ) : (
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {panel === 'Type' && <HybridTranslate source={source} target={target} onPhrases={() => {setPanel(''); setActiveTab('Phrases');}} />}
+                {panel === 'Camera' && <CameraTranslate target={target} languages={pickerLanguages} />}
+                {['Conversation', 'Phrasebook', 'Voice translation'].includes(panel) && (
                   <>
                     <Text style={s.help}>
                       {
                         ({
-                          Type: 'Search a bundled phrase to translate.',
                           Conversation: 'Choose a phrase for this turn. Swap languages on the home screen for the reply.',
                           Phrasebook: 'Choose a travel phrase to translate.',
-                          Camera: 'Camera translation is planned. Try a bundled travel phrase below.',
                           'Voice translation': 'Voice recognition is planned. Try a sample phrase for this language pair.',
                         })[panel]
                       }
                     </Text>
-                    {panel === 'Type' && <TextInput placeholder="Search phrases" value={query} onChangeText={setQuery} style={s.input} />}
                     {phraseList.map(row => (
                       <Button key={row[0]} onPress={() => usePhrase(row)} style={s.item}>
                         <Text style={s.line}>{phraseIn(row, source)}</Text>
@@ -742,6 +793,7 @@ export default function TranslatorHome({ profile }) {
                     <Text style={s.help}>Your translated phrases will appear here.</Text>
                   ))}
               </ScrollView>
+              )}
             </View>
           </View>
         </Modal>

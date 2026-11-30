@@ -27,6 +27,7 @@ Thumbs.db
 # Scratch and temporary files
 scratch*
 *.tmp
+screen_check*.png
 
 !apps/mobile/modules/bubble-live/android/
 apps/mobile/modules/bubble-live/android/build/

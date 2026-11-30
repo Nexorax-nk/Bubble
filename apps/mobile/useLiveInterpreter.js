@@ -1,3 +1,4 @@
+import useOfflinePreference from './useOfflinePreference';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Animated, AppState, PermissionsAndroid, Platform} from 'react-native';
 import {requireOptionalNativeModule} from 'expo';
@@ -51,6 +52,12 @@ function createCaptionStore() {
   };
 }
 
+function fallbackTranscript(turn) {
+  if (!turn.offline) return turn.partial || '';
+  const parts = [turn.partial, turn.suffix].map(value => value?.trim()).filter(Boolean);
+  return parts.join(/^(ja|zh|cmn)(-|$)/i.test(turn.source.code) ? '' : ' ');
+}
+
 function speakProgress(turn,text,done) {
   const remaining = text.trimStart().slice(turn.spoken || 0);
   const phrase = done ? remaining : remaining.match(/^.*(?:[!?。！？]|\.(?=\s))/su)?.[0];
@@ -60,6 +67,7 @@ function speakProgress(turn,text,done) {
 }
 
 export function useLiveInterpreter(first,second) {
+  const preferOffline = useOfflinePreference();
   const [captions] = useState(createCaptionStore);
   const [status,setStatus] = useState('idle');
   const [messages,setMessages] = useState([]);
@@ -93,20 +101,44 @@ export function useLiveInterpreter(first,second) {
   const submit = useCallback(turn => {
     if (!turn.released || !turn.original || active.current !== turn) return;
     resetCapture();
-    turn.key = JSON.stringify([turn.source.code,turn.target.code,turn.original]);
+    turn.offline = turn.offline || !!bridge.isOffline?.();
+    turn.key = JSON.stringify([turn.offline,turn.source.code,turn.target.code,turn.original]);
     const cached = cache.current.get(turn.key);
     const id = turn.editId || turn.id;
     const item = {id,fromFirst:turn.fromFirst,source:turn.source,target:turn.target,
-      originalText:turn.original,translatedText:cached || '',pending:!cached};
+      originalText:turn.original,engine:cached?.engine,translatedText:cached?.text || '',pending:!cached};
     setMessages(items => turn.editId ? items.map(i => i.id === id ? item : i) : [...items,item]);
     if (cached) {
-      if (!mute.current) speakProgress(turn,cached,true);
+      if (!mute.current) speakProgress(turn,cached.text,true);
       return;
     }
     pending.current.set(turn.id,turn);
-    turn.watchdog = setTimeout(() => {
-      if (pending.current.delete(turn.id)) setMessages(items => items.map(i => i.id === id ? {...i,pending:false,failed:true,translatedText:''} : i));
-    },30000);
+    const translateLocally = (cloudError = '') => {
+      if (turn.localStarted || !pending.current.has(turn.id)) return;
+      turn.localStarted = true;
+      clearTimeout(turn.watchdog);
+      turn.watchdog = setTimeout(() => {
+        if (pending.current.delete(turn.id)) setMessages(items => items.map(i => i.id === id
+          ? {...i,pending:false,failed:true,translatedText:'',failureReason:'Translation timed out. Retry this message.'} : i));
+      },75000);
+      bridge.hybridTranslate(turn.source.code, turn.target.code, turn.original, true).then(answer => {
+        if (!pending.current.delete(turn.id)) return;
+        clearTimeout(turn.watchdog);
+        if (cache.current.size >= 64) cache.current.delete(cache.current.keys().next().value);
+        cache.current.set(turn.key, answer);
+        if (!turn.spoken && !mute.current && latest.current === turn.id && !active.current) speakProgress(turn,answer.text,true);
+        setMessages(items => items.map(i => i.id === id ? {...i,pending:false,translatedText:answer.text,engine:answer.engine} : i));
+      }).catch(err => {
+        if (!pending.current.delete(turn.id)) return;
+        clearTimeout(turn.watchdog);
+        const failureReason = [cloudError, err.message || 'Prepare the offline language pair in Settings.'].filter(Boolean).join(' ');
+        setMessages(items => items.map(i => i.id === id ? {...i,pending:false,failed:true,translatedText:'',failureReason} : i));
+        if (latest.current === turn.id) setError(failureReason);
+      });
+    };
+    if (turn.offline) { translateLocally(); return; }
+    turn.recover = translateLocally;
+    turn.watchdog = setTimeout(() => translateLocally("Cloud translation timed out."),30000);
     bridge.translate(turn.id,turn.source.name,turn.target.name,turn.original);
   },[resetCapture]);
   useEffect(() => {
@@ -122,15 +154,17 @@ export function useLiveInterpreter(first,second) {
       const request = pending.current.get(id);
       if (request) {
         if (!['progress','translated','error'].includes(kind)) return;
-        const done = kind !== 'progress', failed = kind === 'error';
+        if (request.localStarted) return;
+        if (kind === 'error') { request.recover(text); return; }
+        const done = kind !== 'progress';
         if (done) { clearTimeout(request.watchdog); pending.current.delete(id); }
         setMessages(items => items.map(i => i.id === (request.editId || id)
-          ? {...i,pending:!done,failed,translatedText:failed ? '' : text} : i));
+          ? {...i,pending:!done,failed:false,engine:'Cloud · Gemini',translatedText:text} : i));
         if (kind === 'translated') {
           if (cache.current.size >= 64) cache.current.delete(cache.current.keys().next().value);
-          cache.current.set(request.key,text);
+          cache.current.set(request.key,{text,engine:'Cloud · Gemini'});
         }
-        if (!failed && !mute.current && latest.current === id && !active.current) speakProgress(request,text,done);
+        if (!mute.current && latest.current === id && !active.current) speakProgress(request,text,done);
         return;
       }
       const turn = active.current;
@@ -148,7 +182,8 @@ export function useLiveInterpreter(first,second) {
       }
       if (kind === 'final') {clearTimeout(timer.current); turn.original = text; captions.write({input:text,suffix:''}); submit(turn);}
       if (kind === 'error') {
-        if (turn.released && turn.partial) { turn.original = turn.partial; submit(turn); }
+        const captured = fallbackTranscript(turn);
+        if (turn.released && captured) { turn.original = captured; submit(turn); }
         else {resetCapture();setError(text);}
       }
     });
@@ -156,14 +191,15 @@ export function useLiveInterpreter(first,second) {
     return () => { mounted = false; sub?.remove(); app.remove(); stopAll(); };
   },[captions,level,submit,resetCapture,stopAll]);
   function start(fromFirst,text='',edit=null) {
-    if (active.current) return false;
+    if (active.current || preferOffline === null) return false;
     if (!bridge || (!text && !canRecord)) { setError('Voice input needs microphone access in the Android app.'); return false; }
-    const turn = {id:String(++sequence),original:text.trim(),released:Boolean(text),editId:edit?.id,
+    const turn = {id:String(++sequence),offline:preferOffline || !!bridge.isOffline?.(),original:text.trim(),released:Boolean(text),editId:edit?.id,
       fromFirst:edit?.fromFirst ?? fromFirst,source:edit?.source || (fromFirst ? first : second),target:edit?.target || (fromFirst ? second : first)};
     active.current = turn; latest.current = turn.id; setError('');
     if (text) submit(turn);
     else {
-      setStatus('starting'); Speech.stop().catch(() => {}); bridge.listen(turn.id,turn.source.code);
+      setStatus('starting'); Speech.stop().catch(() => {}); if (turn.offline) bridge.listenOffline(turn.id,turn.source.code);
+      else bridge.listen(turn.id,turn.source.code);
       timer.current = setTimeout(() => { if(active.current === turn){stop();setError('Microphone took too long to start. Hold to retry.');} },7000);
     }
     return true;
@@ -178,9 +214,10 @@ export function useLiveInterpreter(first,second) {
     timer.current = setTimeout(() => {
       if (active.current !== turn) return;
       bridge.endCapture?.(turn.id);
-      if (turn.partial) {turn.original = turn.partial;submit(turn);}
+      const captured = fallbackTranscript(turn);
+      if (captured) {turn.original = captured;submit(turn);}
       else {resetCapture();setError('No words heard. Hold to try again.');}
-    },turn.partial ? 700 : 4500);
+    },turn.offline ? 8000 : turn.partial ? 700 : 4500);
   }
   return {status,messages,captions,level,canRecord,error,muted,stop,start,finishTurn,
     toggleMute() {mute.current = !mute.current;setMuted(mute.current);if(mute.current) Speech.stop().catch(() => {});},

@@ -17,6 +17,8 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
+import expo.modules.kotlin.functions.Coroutine
 
 class BubbleLiveModule : Module() {
   private val main = Handler(Looper.getMainLooper())
@@ -30,9 +32,94 @@ class BubbleLiveModule : Module() {
     FirebaseAI.getInstance(app)
   }
 
+  private val hybrid = HybridTranslator { firebase }
+  private val speech by lazy { OfflineSpeech(requireNotNull(appContext.reactContext).applicationContext) }
+  private var speechRelease: java.util.concurrent.atomic.AtomicLong? = null
+  private fun isOffline(): Boolean {
+    val net = appContext.reactContext?.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+    return net.getNetworkCapabilities(net.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true
+  }
+
   override fun definition() = ModuleDefinition {
     Name("BubbleLive")
-    Events("live")
+    Events("live","packProgress")
+    Function("needsJudgeAccess") {
+      isJudgeBuild && !requireNotNull(appContext.reactContext).getSharedPreferences("bubble_judging",0).getBoolean("verified",false)
+    }
+    AsyncFunction("verifyJudgeAccess") Coroutine { code: String ->
+      check(isJudgeBuild)
+      val prefs = requireNotNull(appContext.reactContext).getSharedPreferences("bubble_judging",0)
+      prefs.edit().putString("access",java.util.UUID.fromString(code.trim()).toString()).apply()
+      try {
+        firebase
+        FirebaseAppCheck.getInstance().getAppCheckToken(true).await()
+        prefs.edit().putBoolean("verified",true).apply()
+      } catch (e: Exception) {
+        prefs.edit().remove("access").apply()
+        throw e
+      }
+      Unit
+    }
+    AsyncFunction("translateCameraPhoto") Coroutine { uri: String, target: String ->
+      check(!isOffline()) { "Camera translation is unavailable offline." }
+      translatePhoto(firebase,uri,target)
+    }
+    Function("isOffline") { isOffline() }
+    AsyncFunction("translationPacks") Coroutine { ->
+      val languages = hybrid.catalogue().map {
+        val row = if (it["code"] == "en") it + ("name" to "English (US)") else it
+        row + ("speech" to speech.status(row.getValue("code")))
+      }
+      languages + mapOf("code" to "en-IN", "name" to "English (India)", "state" to "included", "speech" to speech.status("en-IN"))
+    }
+    AsyncFunction("manageTranslationPack") Coroutine { code: String, remove: Boolean -> hybrid.manage(code,remove) }
+    AsyncFunction("setupLanguage") Coroutine { code: String, remove: Boolean ->
+      val ctx = requireNotNull(appContext.reactContext)
+      val state = if (code == "en-IN") "included" else hybrid.catalogue().first { it["code"] == code }.getValue("state")
+      fun progress(stage: String, percent: Int) {
+        sendEvent("packProgress", mapOf("code" to code,"stage" to stage,"percent" to percent))
+      }
+      if (remove) {
+        if (state == "installed") hybrid.manage(code,true)
+        speech.remove(code)
+      } else {
+        if (state == "available") {
+          progress("Text",-1)
+          coroutineScope {
+            val monitor = launch(Dispatchers.IO) {
+              val model = com.google.mlkit.nl.translate.TranslateRemoteModel.Builder(code).build()
+              val dm = ctx.getSystemService(android.app.DownloadManager::class.java)
+              while (isActive) {
+                runCatching {
+                  val prefs = com.google.mlkit.common.sdkinternal.SharedPrefManager.getInstance(com.google.mlkit.common.sdkinternal.MlKitContext.getInstance())
+                  prefs.getDownloadingModelId(model)?.let { id ->
+                    dm.query(android.app.DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                      if (cursor.moveToFirst()) {
+                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        if (total > 0 && bytes >= 0) progress("Text",(bytes*100/total).toInt().coerceIn(0,99))
+                      }
+                    }
+                  }
+                }
+                delay(400)
+              }
+            }
+            try { hybrid.manage(code,false) } finally { monitor.cancel() }
+          }
+        }
+        if (speech.status(code) == "downloadable") {
+          progress("Mic",-1)
+          speech.prepare(code) { progress("Mic",it) }
+        }
+      }
+      Unit
+    }
+    AsyncFunction("prepareSpeech") Coroutine { locale: String -> speech.prepare(locale) }
+    AsyncFunction("hybridStatus") Coroutine { source: String,target: String -> hybrid.status(source,target) + mapOf("speech" to speech.status(source),"replySpeech" to speech.status(target)) }
+    AsyncFunction("prepareOffline") Coroutine { source: String,target: String,nano: Boolean -> hybrid.prepare(source,target,nano) }
+    AsyncFunction("hybridTranslate") Coroutine { source: String,target: String,text: String,offline: Boolean -> hybrid.translate(source,target,text,offline || isOffline()) }
+    Function("listenOffline") { id: String, locale: String -> main.post { listen(id,locale,true) }; Unit }
     Function("prepare") {
       main.post {
         val ctx = appContext.reactContext
@@ -56,7 +143,10 @@ class BubbleLiveModule : Module() {
       Unit
     }
     Function("release") { id: String ->
-      main.post { if (current == id) recognizer?.stopListening() }
+      main.post { if (current == id) {
+        val release = speechRelease
+        if (release != null) release.compareAndSet(-1, android.os.SystemClock.elapsedRealtime()) else recognizer?.stopListening()
+      } }
       Unit
     }
     Function("translate") { id: String, source: String, target: String, original: String ->
@@ -98,6 +188,8 @@ class BubbleLiveModule : Module() {
     sendEvent("live", mapOf("id" to id, "kind" to kind, "text" to text))
 
   private fun cleanup() {
+    speechRelease?.compareAndSet(-1, android.os.SystemClock.elapsedRealtime())
+    speechRelease = null
     current = null
     recognizer?.destroy()
     recognizer = null
@@ -108,16 +200,47 @@ class BubbleLiveModule : Module() {
     translations.values.forEach { it.cancel() }
   }
 
-  private fun listen(id: String, locale: String) {
+  private fun listen(id: String, locale: String, offline: Boolean = false) {
     if (current != null) cleanup()
+    if (offline) appContext.currentActivity?.window?.decorView?.let { view ->
+      view.playSoundEffect(android.view.SoundEffectConstants.CLICK)
+    }
     val ctx = appContext.reactContext ?: return
+    val language = java.util.Locale.forLanguageTag(locale).getDisplayLanguage(java.util.Locale.ENGLISH)
+    val missingMic = if (speech.status(locale) == "downloadable")
+      "Download $language microphone input in Settings > Offline Languages while online."
+      else "Offline microphone input for $language is unavailable on this device. Use the keyboard for offline text translation."
+    if (offline && speech.status(locale) == "ready") {
+      current = id
+      val releasedAt = java.util.concurrent.atomic.AtomicLong(-1)
+      speechRelease = releasedAt
+      scope.launch {
+        fun publish(kind: String, text: String) {
+          main.post { if (current == id) {
+            if (kind == "final" || kind == "error") cleanup()
+            emit(id,kind,text)
+          } }
+        }
+        try {
+          speech.capture(locale,releasedAt::get,::publish)
+          main.post { if (current == id && releasedAt.get() >= 0) { cleanup(); emit(id,"error","Hold until Listening appears.") } }
+        } catch (e: Exception) { publish("error","Could not start offline dictation. Check microphone access and retry.") }
+      }
+      return
+    }
     if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
       emit(id, "error", "Android speech recognition is unavailable. Type your message instead.")
       return
     }
     try {
       current = id
-      val engine = recognizer ?: SpeechRecognizer.createSpeechRecognizer(ctx)
+      val engine = if (offline) {
+        cleanup()
+        current = id
+        if (android.os.Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+        else if (ctx.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null) SpeechRecognizer.createSpeechRecognizer(ctx)
+        else { cleanup(); emit(id,"error",missingMic); return }
+      } else recognizer ?: SpeechRecognizer.createSpeechRecognizer(ctx)
       recognizer = engine
       engine.setRecognitionListener(object : RecognitionListener {
         fun event(kind: String, text: String = "") { if (current == id) emit(id, kind, text) }
@@ -146,7 +269,7 @@ class BubbleLiveModule : Module() {
         override fun onResults(results: Bundle?) {
           if (current != id) return
           val transcript = words(results)
-          current = null
+          if (offline) cleanup() else current = null
           if (transcript.isBlank()) emit(id, "error", "No speech heard. Hold and try again.")
           else emit(id, "final", transcript)
         }
@@ -155,7 +278,7 @@ class BubbleLiveModule : Module() {
           cleanup()
           emit(id, "error", when (error) {
             6, 7 -> "No speech heard. Check your microphone and hold to retry."
-            12, 13 -> "This speech language is unavailable on this device. Type your message."
+            12, 13 -> if (offline) missingMic else "This speech language is unavailable on this device. Type your message."
             1, 2 -> "Speech recognition could not reach its service. Check your connection."
             else -> "Microphone recognition failed ($error). Hold to retry or type your message."
           })
@@ -166,6 +289,7 @@ class BubbleLiveModule : Module() {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        if (offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
       })
     } catch (e: Exception) {
       cleanup()

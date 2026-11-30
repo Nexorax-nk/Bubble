@@ -6,6 +6,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient as Paint, Path, Rect, Stop } from 'react-native-svg';
+import { ALL_COUNTRIES } from './countriesData';
+import { LIVE_LANGUAGES } from './liveLanguages';
 
 export const POPULAR_LANGUAGES = [
   { code: 'en', name: 'English', native: 'English', flag: '🇺🇸' },
@@ -145,7 +147,7 @@ function PremiumAvatar({ initials, size = 86 }) {
   );
 }
 
-export default function ProfileSetup({ onComplete, onSkip, onBack }) {
+export default function ProfileSetup({ onComplete, onSkip, onBack, saving, error }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [age, setAge] = useState('');
@@ -180,14 +182,21 @@ export default function ProfileSetup({ onComplete, onSkip, onBack }) {
     onComplete(profile);
   };
 
-  const filteredLanguages = POPULAR_LANGUAGES.filter(
+  const q = searchQuery.toLowerCase().trim();
+
+  const filteredLanguages = pickerModal !== 'language' ? [] : LIVE_LANGUAGES.filter(
     (l) =>
-      l.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.native.toLowerCase().includes(searchQuery.toLowerCase())
+      !q ||
+      l.name.toLowerCase().includes(q) ||
+      (l.native && l.native.toLowerCase().includes(q)) ||
+      l.code.toLowerCase().includes(q)
   );
 
-  const filteredCountries = POPULAR_COUNTRIES.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredCountries = pickerModal !== 'country' ? [] : ALL_COUNTRIES.filter(
+    (c) =>
+      !q ||
+      c.name.toLowerCase().includes(q) ||
+      c.code.toLowerCase().includes(q)
   );
 
   const ContainerWrapper = Platform.OS === 'ios' ? KeyboardAvoidingView : View;
@@ -404,23 +413,24 @@ export default function ProfileSetup({ onComplete, onSkip, onBack }) {
             </Pressable>
           </View>
 
+          {!!error && <Text accessibilityLiveRegion="polite" style={{color:"#843c24"}}>{error}</Text>}
           {/* Save Button */}
           <Pressable
             accessibilityRole="button"
-            onPress={handleSave}
+            disabled={saving} onPress={handleSave}
             style={({ pressed }) => [{ opacity: pressed ? 0.9 : 1, marginTop: 12 }]}
           >
             <LinearGradient
               colors={['#20bdae', '#00978b', '#00726a']}
               style={styles.savePillButton}
             >
-              <Text style={styles.savePillButtonText}>SAVE</Text>
+              <Text style={styles.savePillButtonText}>{saving ? 'Saving…' : 'Save profile'}</Text>
             </LinearGradient>
           </Pressable>
 
           {/* Skip for now text */}
-          <Pressable accessibilityRole="button" onPress={onSkip} style={styles.skipLinkWrap}>
-            <Text style={styles.skipLinkText}>Skip for now</Text>
+          <Pressable accessibilityRole="button" disabled={saving} onPress={onSkip} style={styles.skipLinkWrap}>
+            <Text style={styles.skipLinkText}>Continue as traveler</Text>
           </Pressable>
         </View>
       </ScrollView>

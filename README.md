@@ -113,3 +113,14 @@ For live voice translation on Android, follow the [Firebase setup, full language
 ## 📄 License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
+
+## Android hybrid and offline translation
+
+Open **Type** on the Translate screen and enter a short message in the selected source language. With **Offline only** switched off and internet access available, Bubble sends the translation prompt through Firebase AI Logic with `PREFER_ON_DEVICE`. It requests the preview model category for Gemini Nano 4. When the local model is unavailable, the SDK can run the same prompt on the configured Gemini cloud model. Each Firebase result displays the SDK-reported inference source.
+
+1. On a supported Android phone enrolled in the AICore developer preview, open **Type**. If Gemini Nano is downloadable, tap **Prepare Gemini Nano** while connected. Wait until the model shows **ready**, translate a new sentence, and check for **On device · Gemini Nano**. Repeat with the network disconnected.
+2. On a phone without Nano, use **Type** online with **Offline only** off. Translate a new sentence and check for **Cloud · Gemini**. This is the cloud-fallback demonstration.
+3. For a trip with a phone without Nano, choose a supported language pair and tap **Download offline pair** while online. After the pack shows **ready**, enable **Offline only** and translate in both directions. The **On device · Language pack** label identifies the separate ML Kit translator. The same packs support disconnected conversation turns.
+4. Use **Dictate offline** to enter speech as editable text. Availability depends on Android's installed recognition service and speech languages. On devices without a dedicated on-device recognizer, disconnect before dictating. Typed input and the travel phrasebook are available alternatives.
+
+For a development build, load Bubble from Metro before disconnecting, or keep Metro reachable over USB. A standalone build bundles the interface for offline cold starts. Device eligibility and preview enrollment are described in the [Firebase Android hybrid setup guide](https://firebase.google.com/docs/ai-logic/hybrid/android/get-started).

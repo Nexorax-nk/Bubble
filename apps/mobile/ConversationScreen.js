@@ -1,10 +1,11 @@
+import ModeBadge from './ModeBadge';
 import { LIVE_LANGUAGES, liveLanguage } from './liveLanguages';
 import { useLiveInterpreter } from './useLiveInterpreter';
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, Animated, FlatList, AppState, BackHandler, Easing, Image, Modal, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  ScrollView, StyleSheet, Text, TextInput, Vibration, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -371,6 +372,7 @@ const MessageRow = React.memo(function MessageRow({item, speakTranslation, editO
           </Pressable>
         </View>
 
+        {item.engine && <Text style={s.bubbleSpeakerText}>{item.engine}</Text>}
         {/* Original Spoken Text */}
         <Text style={s.originalText}>{item.originalText}</Text>
         <Pressable accessibilityRole="button" disabled={item.pending} onPress={() => editOriginal(item)} hitSlop={6}>
@@ -381,7 +383,7 @@ const MessageRow = React.memo(function MessageRow({item, speakTranslation, editO
 
         {/* Translated Text */}
         <View style={s.translatedRow}>
-          <Text style={s.translatedText}>{item.translatedText || (item.pending ? 'Translating…' : item.failed ? 'Translation unavailable' : '')}</Text>
+          <Text style={s.translatedText}>{item.translatedText || (item.pending ? 'Translating…' : item.failed ? (item.failureReason || 'Translation interrupted. Retry this message.') : '')}</Text>
         </View>
       </View>
     </View>
@@ -599,6 +601,7 @@ export default function ConversationScreen({
 
             <View style={{ alignItems: 'center' }}>
               <Text style={[s.topTitle, { fontSize: Math.round(18 * scale) }]}>Conversation</Text>
+              <ModeBadge/>
             </View>
 
             <Pressable
@@ -716,6 +719,7 @@ export default function ConversationScreen({
                   if (holdingMic.current !== null) return;
                   playback.current++;
                   if (live.start(index === 0)) {
+                    if (Platform.OS === 'android') Vibration.vibrate(35);
                     holdingMic.current = index;
                     setSpeakerCode(lang.code);
                   }
@@ -775,8 +779,11 @@ export default function ConversationScreen({
               </View>
 
               <TextInput placeholder="Search languages" accessibilityLabel="Search languages" value={languageSearch} onChangeText={setLanguageSearch} style={s.textInputField}/>
-              <ScrollView keyboardShouldPersistTaps="handled">
-                {LIVE_LANGUAGES.filter(item => (item.name+' '+(item.native || '')+' '+item.code).toLowerCase().includes(languageSearch.trim().toLowerCase())).map((item) => {
+              <FlatList
+                keyboardShouldPersistTaps="handled"
+                keyExtractor={item => item.code}
+                data={pickerType ? LIVE_LANGUAGES.filter(item => (item.name+' '+(item.native || '')+' '+item.code).toLowerCase().includes(languageSearch.trim().toLowerCase())) : []}
+                renderItem={({ item }) => {
                   const isSelected =
                     pickerType === 'source' ? srcLang.code === item.code : tgtLang.code === item.code;
                   return (
@@ -802,8 +809,8 @@ export default function ConversationScreen({
                       {isSelected && <SvgIcon name="Check" size={18} color={teal} />}
                     </Pressable>
                   );
-                })}
-              </ScrollView>
+                }}
+              />
             </View>
           </View>
         </Modal>

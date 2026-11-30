@@ -8,12 +8,21 @@ version = '1.0.0'
 
 android {
   namespace 'app.bubble.live'
+  if (project.findProperty('bubbleJudge') == 'true') {
+    sourceSets.release.java.setSrcDirs(['src/judge/java'])
+  }
 }
 
 dependencies {
+  implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+  implementation 'net.java.dev.jna:jna:5.18.1@aar'
   implementation platform('com.google.firebase:firebase-bom:35.2.0')
   implementation 'com.google.firebase:firebase-ai'
+  runtimeOnly 'com.google.firebase:firebase-ai-ondevice:16.0.0-beta08'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2'
+  implementation 'com.google.mlkit:translate:17.0.3'
   implementation 'com.google.firebase:firebase-appcheck'
   debugImplementation 'com.google.firebase:firebase-appcheck-debug'
   releaseImplementation 'com.google.firebase:firebase-appcheck-playintegrity'
 }
+

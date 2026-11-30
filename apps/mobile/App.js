@@ -1,13 +1,14 @@
+import {requireOptionalNativeModule} from 'expo';
+import {TextInput} from 'react-native';
+import {readLocalSession, saveLocalProfile} from './localSession';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Image, BackHandler, Modal, Platform, Pressable,
+  ActivityIndicator, Animated, Image, BackHandler, Platform, Pressable,
   ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient as Paint, Path, Stop } from 'react-native-svg';
-import ProfileSetup from './ProfileSetup';
-import TranslatorHome from './TranslatorHome';
+import Svg, { Defs, LinearGradient as Paint, Path, Stop } from 'react-native-svg';
 import { useInterpreterStartup } from './useLiveInterpreter';
 
 const pages = [
@@ -37,7 +38,11 @@ function Waves() {
 
 function Screens() {
   const [step, setStep] = useState(-1);
-  const [finished, setFinished] = useState(false);
+  const [initialPair,setInitialPair] = useState(null);
+  const [error,setError] = useState('');
+  const [attempt,setAttempt] = useState(0);
+  const [saving,setSaving] = useState(false);
+  const writing = useRef(false);
   const [userProfile, setUserProfile] = useState(null);
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
@@ -57,12 +62,38 @@ function Screens() {
 
   useEffect(() => {
     if (step !== -1) return;
-    const timer = setTimeout(() => setStep(0), 650);
-    return () => clearTimeout(timer);
-  }, [step]);
+    let active = true;
+    setError('');
+    Promise.all([readLocalSession(), new Promise(resolve => setTimeout(resolve,650))])
+      .then(([session]) => {
+        if (!active) return;
+        setUserProfile(session.profile);
+        setInitialPair(session.pair);
+        setStep(session.profile ? 4 : 0);
+      }).catch(() => { if (active) setError('Could not open your saved profile.'); });
+    return () => { active = false; };
+  }, [step,attempt]);
+
+  async function complete(profile) {
+    if (writing.current) return;
+    writing.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await saveLocalProfile(profile);
+      setUserProfile(profile);
+      setStep(4);
+    } catch {
+      setError('Could not save your profile on this device. Please try again.');
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (writing.current) return true;
       if (step <= 0 || step === 4) return false;
       setStep(step - 1);
       return true;
@@ -70,88 +101,22 @@ function Screens() {
     return () => sub.remove();
   }, [step]);
 
-  if (step === 4) return <TranslatorHome profile={userProfile} />;
+  if (step === 4) {
+    const TranslatorHome = require('./TranslatorHome').default;
+    return <TranslatorHome profile={userProfile} initialPair={initialPair} />;
+  }
 
   // Step 3 is Profile Setup
   if (step === 3) {
+    const ProfileSetup = require('./ProfileSetup').default;
     return (
       <View style={s.outer}>
         <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
         <ProfileSetup
-          onComplete={(profile) => {
-            setUserProfile(profile);
-            setFinished(true);
-          }}
-          onSkip={() => setStep(4)}
-          onBack={() => setStep(2)}
+          onComplete={complete} saving={saving} error={error}
+          onSkip={() => complete({fullName:'Traveler'})}
+          onBack={() => {if (!writing.current) {setError('');setStep(2);}}}
         />
-        <Modal visible={finished} transparent animationType="fade" onRequestClose={() => setFinished(false)}>
-          <View style={s.overlay}>
-            <View style={[s.dialog, { width: Math.min(w * 0.88, 360) }]}>
-              <View style={s.profileAvatarWrap}>
-                <View style={s.dialogAvatar}>
-                  <LinearGradient
-                    colors={['#ffffff', '#e8f7f5']}
-                    style={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    {userProfile?.fullName && userProfile.fullName !== 'Traveler' && (userProfile.firstName || userProfile.lastName) ? (
-                      <Text style={{ fontSize: 24, fontWeight: '800', color: '#00746c' }}>
-                        {((userProfile.firstName?.[0] || '') + (userProfile.lastName?.[0] || '')).toUpperCase()}
-                      </Text>
-                    ) : (
-                      <Svg width={42} height={42} viewBox="0 0 24 24" fill="none">
-                        <Circle cx="12" cy="7.5" r="4.3" fill="#008b80" />
-                        <Path
-                          d="M4.5 19.8C5.6 15.8 8.5 13.5 12 13.5C15.5 13.5 18.4 15.8 19.5 19.8C17.3 21 14.8 21.6 12 21.6C9.2 21.6 6.7 21 4.5 19.8Z"
-                          fill="#008b80"
-                        />
-                      </Svg>
-                    )}
-                  </LinearGradient>
-                </View>
-              </View>
-
-              <View style={{ alignItems: 'center', gap: 6 }}>
-                <Text style={[s.heading, { fontSize: 24 }]}>
-                  {userProfile?.fullName && userProfile.fullName !== 'Traveler' ? `Welcome, ${userProfile.fullName}!` : 'Profile Created!'}
-                </Text>
-                <Text style={s.dialogSub}>Your personal travel interpreter is ready.</Text>
-              </View>
-
-              <View style={s.profileSummaryCard}>
-                <View style={s.summaryRow}>
-                  <Text style={s.summaryLabel}>Primary Language</Text>
-                  <Text style={s.summaryVal}>
-                    {userProfile?.language?.flag || '🇺🇸'} {userProfile?.language?.name || 'English'}
-                  </Text>
-                </View>
-                <View style={s.summaryRow}>
-                  <Text style={s.summaryLabel}>Home Country</Text>
-                  <Text style={s.summaryVal}>
-                    {userProfile?.country?.flag || '🌐'} {userProfile?.country?.name || 'Not set'}
-                  </Text>
-                </View>
-                {Boolean(userProfile?.age) && (
-                  <View style={s.summaryRow}>
-                    <Text style={s.summaryLabel}>Age</Text>
-                    <Text style={s.summaryVal}>{userProfile.age} yrs</Text>
-                  </View>
-                )}
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setFinished(false);
-                  setStep(4);
-                }}
-                style={s.restart}
-              >
-                <Text style={s.buttonText}>Start translating</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
       </View>
     );
   }
@@ -167,7 +132,9 @@ function Screens() {
             <Text style={[s.heading, { fontSize: 58*unit, letterSpacing: -2.6*unit }]}>Bubble</Text>
             <Text style={[s.slogan, { fontSize: 24*unit, marginTop: 17*unit }]}>Break language barriers{'\n'}instantly.</Text>
           </View>
-          <ActivityIndicator accessibilityLabel="Loading Bubble" color="#00a99e" style={[s.loader, { bottom: Math.max(inset.bottom+12, canvasHeight*.08) }]}/>
+          {error ? <Pressable onPress={() => setAttempt(v => v+1)} style={[s.loader,{bottom:inset.bottom+24}]}>
+            <Text>{error} Tap to retry.</Text>
+          </Pressable> : <ActivityIndicator accessibilityLabel="Loading Bubble" color="#00a99e" style={[s.loader, { bottom: Math.max(inset.bottom+12, canvasHeight*.08) }]}/>}
         </> : <>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setStep(3)} style={[s.skip, { marginTop: inset.top + 12, marginRight: 26*unit }]}>
             <Text style={[s.skipText, { fontSize: 17*unit }]}>Skip</Text>
@@ -190,18 +157,11 @@ function Screens() {
         </>}
       </LinearGradient>
     </ScrollView>
-    <Modal visible={finished} transparent animationType="fade" onRequestClose={() => setFinished(false)}>
-      <View style={s.overlay}><View style={s.dialog}>
-        <Text style={[s.heading,{fontSize:26}]}>Onboarding complete</Text>
-        <Pressable accessibilityRole="button" onPress={() => { setFinished(false); setStep(-1); }} style={s.restart}>
-          <Text style={s.buttonText}>Replay preview</Text>
-        </Pressable>
-      </View></View>
-    </Modal>
+
   </View>;
 }
 
-export default function App() {
+function BubbleApp() {
   useInterpreterStartup();
   return <SafeAreaProvider><Screens/></SafeAreaProvider>;
 }
@@ -234,3 +194,27 @@ const s = StyleSheet.create({
   summaryLabel:{fontSize:13,color:'#618585',fontWeight:'600'},
   summaryVal:{fontSize:14,color:'#092325',fontWeight:'700'},
 });
+
+
+const judgeBridge = requireOptionalNativeModule('BubbleLive');
+export default function App() {
+  const [locked,setLocked] = useState(() => !!judgeBridge?.needsJudgeAccess?.());
+  const [code,setCode] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  if (!locked) return <BubbleApp/>;
+  async function verify() {
+    if (busy) return;
+    setBusy(true);
+    try { await judgeBridge.verifyJudgeAccess(code.trim()); setCode(''); setLocked(false); }
+    catch { setError('Check your internet connection and paste the registered judge code again.'); }
+    finally { setBusy(false); }
+  }
+  return <View style={{flex:1,justifyContent:'center',padding:28,backgroundColor:'#e3f8f7',gap:16}}>
+    <Text style={{fontSize:30,fontWeight:'700'}}>Bubble judge access</Text>
+    <Text>Connect to the internet and paste the code from your private judging instructions.</Text>
+    <TextInput accessibilityLabel="Judge access code" secureTextEntry autoCapitalize="none" autoCorrect={false} value={code} onChangeText={setCode} style={{backgroundColor:'white',padding:14,borderRadius:12}}/>
+    {!!error && <Text accessibilityRole="alert">{error}</Text>}
+    <Pressable disabled={busy || !code.trim()} onPress={verify} style={{backgroundColor:'#006e68',padding:16,borderRadius:12}}><Text style={{color:'white'}}>{busy ? 'Checking…' : 'Open Bubble'}</Text></Pressable>
+  </View>;
+}
