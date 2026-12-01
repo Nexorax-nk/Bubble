@@ -1,56 +1,39 @@
 <div align="center">
-  <img src="apps/mobile/assets/launch/bubble_launch_icon.png" width="110" alt="Bubble Logo" />
-  <h1>Bubble</h1>
-  <h3>AI-Powered Hybrid Communication &amp; Travel Interpreter</h3>
+  <img src="apps/mobile/assets/onboarding/bubble.webp" width="88" alt="Bubble Logo" />
+  <h1>Bubble — Hybrid AI Travel Interpreter</h1>
   <p><b>Speak your language. Connect with anyone — powered by Firebase AI Logic hybrid inference.</b></p>
 
   <p>
-    <a href="https://firebasehybridaihackathon.devpost.com/"><img src="https://img.shields.io/badge/Google_Hackathon-%23BuildHybridAI_2026-FF6F00?style=for-the-badge&logo=firebase" alt="#BuildHybridAI 2026"/></a>
-    <a href="#-how-firebase-ai-logic-hybrid-inference-works"><img src="https://img.shields.io/badge/Platform-Android_(Kotlin_%2B_Expo)-3DDC84?style=for-the-badge&logo=android" alt="Android Platform"/></a>
-    <a href="#-hybrid-inference-workflow"><img src="https://img.shields.io/badge/AI-Firebase_AI_Logic_(Hybrid)-4285F4?style=for-the-badge&logo=google" alt="Firebase AI Logic"/></a>
-    <a href="#-open-source-license"><img src="https://img.shields.io/badge/License-MIT-success?style=for-the-badge&logo=opensourceinitiative" alt="MIT License"/></a>
+    <a href="https://firebasehybridaihackathon.devpost.com/"><img src="https://img.shields.io/badge/Google_%23BuildHybridAI_2026-Android_Track-008B80?style=for-the-badge&logo=firebase&logoColor=white" alt="#BuildHybridAI 2026"/></a>
+    <a href="#-how-firebase-ai-logic-hybrid-inference-works"><img src="https://img.shields.io/badge/Firebase_AI_Logic-On--Device_%2B_Cloud-0F172A?style=for-the-badge&logo=google&logoColor=2DD4BF" alt="Firebase AI Logic"/></a>
+    <a href="https://youtu.be/eiwPxIess7g"><img src="https://img.shields.io/badge/Demo_Video-Watch_on_YouTube-DC2626?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Demo Video"/></a>
+    <a href="#-open-source-license"><img src="https://img.shields.io/badge/License-MIT-0D9488?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License"/></a>
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Firebase_BOM-35.2.0_(AI_Logic_%2B_App_Check)-FFCA28?style=flat-square&logo=firebase" alt="Firebase BOM"/>
-    <img src="https://img.shields.io/badge/Models-Gemini_Nano_%7C_Gemini_3.5_Flash_Lite-8E75B2?style=flat-square&logo=googlegemini" alt="Gemini Models"/>
-    <img src="https://img.shields.io/badge/React_Native-0.88.1_(React_19.3)-61DAFB?style=flat-square&logo=react" alt="React Native"/>
-    <img src="https://img.shields.io/badge/Expo-SDK_58-000020?style=flat-square&logo=expo" alt="Expo SDK 58"/>
-    <img src="https://img.shields.io/badge/Offline_ASR-Vosk_0.3.75-00897B?style=flat-square&logo=android" alt="Vosk Offline ASR"/>
-    <img src="https://img.shields.io/badge/Offline_NMT-Google_ML_Kit_17.0.3-34A853?style=flat-square&logo=googletranslate" alt="ML Kit Translate"/>
+    <img src="https://img.shields.io/badge/Firebase_BOM-35.2.0-1E293B?style=flat-square&logo=firebase&logoColor=FFCA28" alt="Firebase BOM"/>
+    <img src="https://img.shields.io/badge/Models-Gemini_Nano_%7C_3.5_Flash_Lite-1E293B?style=flat-square&logo=googlegemini&logoColor=38BDF8" alt="Gemini Models"/>
+    <img src="https://img.shields.io/badge/Mobile-React_Native_0.88_%C2%B7_Expo_58-1E293B?style=flat-square&logo=react&logoColor=61DAFB" alt="React Native"/>
+    <img src="https://img.shields.io/badge/Offline_Engine-Vosk_0.3.75_%2B_ML_Kit_17.0.3-1E293B?style=flat-square&logo=android&logoColor=34D399" alt="Offline Engine"/>
   </p>
-</div>
 
-<br/>
-
-<div align="center">
-  <a href="https://youtu.be/eiwPxIess7g">
-    <img src="https://img.shields.io/badge/▶_Watch_Demo_Video_on_YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Demo Video on YouTube"/>
-  </a>
-</div>
-
-<br/>
-
-<div align="center">
   <table>
     <tr>
-      <td align="center" width="520">
+      <td align="center" valign="middle">
         <a href="https://youtu.be/eiwPxIess7g">
-          <img src="https://img.youtube.com/vi/eiwPxIess7g/hqdefault.jpg" alt="Bubble #BuildHybridAI 2026 Video Demo" width="480" style="border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.28);"/>
+          <img src="https://img.youtube.com/vi/eiwPxIess7g/maxresdefault.jpg" alt="Bubble #BuildHybridAI 2026 Video Demo" width="540" />
         </a>
         <br/>
-        <i>📺 Click above to watch the full demo walkthrough on YouTube: <a href="https://youtu.be/eiwPxIess7g">https://youtu.be/eiwPxIess7g</a></i>
+        <sub><b>▶ Watch the Full Demo Walkthrough:</b> <a href="https://youtu.be/eiwPxIess7g">youtu.be/eiwPxIess7g</a></sub>
       </td>
-      <td align="center" width="260">
-        <img src="apps/mobile/assets/attach.png" alt="Bubble Home Screen Interface" width="200" style="border-radius: 16px; box-shadow: 0 8px 24px rgba(0, 110, 104, 0.25);"/>
+      <td align="center" valign="middle">
+        <img src="apps/mobile/assets/attach.png" alt="Bubble Home Screen Interface" width="142" />
         <br/>
-        <i>📱 Bubble Home Hub — Live Voice, Hybrid Type, Camera &amp; Offline Phrases</i>
+        <sub><b>📱 Bubble Home Hub</b></sub>
       </td>
     </tr>
   </table>
 </div>
-
-<br/>
 
 ---
 
